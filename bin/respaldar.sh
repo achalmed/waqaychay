@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# meta/respaldos/bin/respaldar.sh — copias e integridad del ecosistema en la sede única $RESPALDOS_DIR (preservacion.md §4)
+# waqaychay/bin/respaldar.sh — copia e integridad del ecosistema en la sede única $RESPALDOS_DIR (preservacion.md §4)
 #
 # Uso: respaldar.sh [--dry-run] <espejo|manifiesto|git|sqlite|nube|nube-check>
 #   espejo      copia 2: rsync -a --delete al SSD, con papelera de 30 días; ~/Documents, ~/Zotero y el home útil (diario 05:00)
@@ -76,7 +76,7 @@ sede() {   # la sede resuelta, solo si el SSD está montado y la sede vive en é
 
 registro_ssd() { printf '%s\n' "$SEDE/registro/$1.log"; }    # registro con nombres: solo en el SSD (C6)
 
-sello() {   # NOMBRE [RESUMEN]: sello ISO 8601 UTC en meta/respaldos/registro y en el SSD; resumen sin nombres de archivo
+sello() {   # NOMBRE [RESUMEN]: sello ISO 8601 UTC en $DATOS/registro y en el SSD; resumen sin nombres de archivo
   local n="$1" resumen="${2:-}" t
   t="$(date -u +%Y-%m-%dT%H:%M:%SZ)"
   if [ "$SIMULAR" = 1 ]; then log_info "(simulación) no se sella $n.ultimo"; return 0; fi
