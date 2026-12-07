@@ -1,0 +1,14 @@
+# respaldos/excluir-espejo.txt — lo que el espejo diario (respaldar.sh espejo) no copia: regenerable o caché (normativa 10.12)
+# Sintaxis de rsync --exclude-from; un patrón sin «/» inicial vale a cualquier profundidad. Lo sensible SÍ va (el SSD es del
+# autor, preservacion.md §7.3); lo que nunca sale de casa está en excluir-nube.txt.
+node_modules/
+.venv/
+.claude/worktrees/
+__pycache__/
+.quarto/
+site_libs/
+.pytest_cache/
+.ruff_cache/
+.mypy_cache/
+thumbnails-digikam.db
+*.tmp-wal

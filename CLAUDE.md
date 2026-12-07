@@ -1,0 +1,55 @@
+---
+tipo: guia_ia
+estado: activo
+---
+# CLAUDE.md — waqaychay
+
+Guía para el asistente. Rige la del raíz (`~/Documents/CLAUDE.md`); aquí solo lo propio. Léase antes: `README.md`,
+`estado.md` y la norma que implementa: `meta/programa/04-normativa/normativa.md` §10.1–10.12 y
+`meta/programa/03-arquitectura/preservacion.md`.
+
+## Reglas que no se negocian
+
+- **Un solo oficio: que no se pierda nada.** Waqaychay copia y comprueba. **No limpia, no libera espacio, no vigila
+  la memoria** (decisión del autor, 2026-12-07): borrar y guardar son criterios opuestos y no comparten programa. El
+  cuidado del disco es de `qullqa`; la vigilancia del sistema, de `scripts-linux`. Si alguien pide meter limpieza
+  aquí, se discute antes con el autor, no se hace.
+- **Nada del autor entra en este repo.** Las listas que nombran a su cliente (`repos.txt`, `incluir-nube.txt`,
+  `excluir-nube.txt`) y su `registro/` viven en `WAQAYCHAY_DATOS`, fuera. Una ruta de su despacho, de su vault o de
+  sus carpetas sensibles escrita aquí es un fallo, no un detalle (regla 7 del raíz).
+- **Los seis timers son producción.** `respaldo-documents`, `integridad-manifiesto`, `integridad-git`,
+  `integridad-sqlite`, `respaldo-nube` y `respaldo-nube-check` ejecutan `bin/respaldar.sh` desde
+  `~/.config/systemd/user/*.service` con `%h`. Un cambio en la CLI o en el nombre del archivo se prueba con
+  `--dry-run` y corriendo el servicio de verdad (`systemctl --user start respaldo-documents.service`, que debe salir
+  0 y sellar) **antes** de confirmarlo. Un respaldo que deja de correr sin que nadie se entere es el peor fallo
+  posible de este repo.
+- **Solo borra en la rotación declarada y dentro de la sede.** `borrar_rotado()` se niega a borrar fuera de
+  `$RESPALDOS_DIR` o fuera de una rotación nombrada. Esa guarda no se relaja ni se rodea.
+- **El espejo es la imagen fiel de `$HOME`**: cada origen va a `espejo/home/<su ruta relativa a $HOME>`, calculada,
+  nunca escrita a mano ni aplanada. Un origen fuera de `$HOME` falla con su motivo; uno que resuelve a `$HOME` a
+  secas (una carpeta XDG sin configurar) se omite con aviso y **no** tumba la corrida entera.
+- **Rutas solo por `core/env.sh` / `core/env.py`**, y una variable nueva entra en los dos (regla 2 del raíz).
+- **Simula por defecto donde se pueda**: `--dry-run` no escribe, no borra y no sella.
+- Repo **sin remoto todavía**: el autor decide si se publica y con qué licencia.
+
+## Trampas
+
+- Sin el SSD montado no hace nada y sale 0: `RESPALDAR_PRUEBA_MONTADO=1` es **solo** para las pruebas.
+- Las pruebas montan un `$HOME` falso; su raíz tiene que colgar de él (`$tmp/home/Documents`), porque el espejo exige
+  que todo origen esté bajo `$HOME`. Y fijan `MUSIC_DIR`, `TEMPLATES_DIR` y `DESCARGAS_DIR` a mano: sin
+  `~/.config/user-dirs.dirs`, `xdg-user-dir` devuelve `$HOME` a secas y la prueba dependería de la máquina.
+- El manifiesto de sumas y el espejo **no usan las mismas exclusiones** hoy: `excluir-espejo.txt` excluye los worktrees de Claude y el `find` de `manifiesto()` no, así que RQ-PRE-01 falla de forma permanente en el doctor.
+  Es deuda conocida y la decisión de qué queda bajo fijeza es del autor (`meta/estado.md §Por hacer`).
+- El doctor lee `COPIAS_RAICES`, `COPIA_HOME` y `REGISTRO_RESPALDOS` de `meta/doctor/config.py`: si cambia dónde
+  escribe esta herramienta, se cambian ahí en el mismo commit.
+
+## Verificar
+
+```bash
+bin/respaldar.sh --dry-run espejo
+python3 -m pytest -q tests
+bash -n bin/respaldar.sh
+systemctl --user start respaldo-documents.service && systemctl --user show respaldo-documents.service -p Result
+python3 core/suites.py validar          # desde ~/Documents
+python3 core/archivos.py validar waqaychay
+```

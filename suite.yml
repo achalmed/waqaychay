@@ -1,0 +1,29 @@
+# waqaychay/suite.yml — suite waqaychay: copia e integridad del ecosistema en la sede única $RESPALDOS_DIR
+# Contrato: core/suite.schema.yml; core/suites.py validar lo comprueba y generar escribe los índices y README.
+id: waqaychay
+objetivo: sistema
+resumen: copia 2 en espejo diario al SSD con papelera de 30 días, manifiesto mensual de sumas, git fsck y bundles, integridad SQLite y copia 3 con restic; sella registro/*.ultimo para el doctor (P01–P06)
+escribe_en:
+- externo
+- archivos
+simula_por_defecto: false
+comandos:
+- bin/respaldar.sh --dry-run espejo
+- bin/respaldar.sh espejo
+- bin/respaldar.sh manifiesto
+- bin/respaldar.sh git
+- bin/respaldar.sh sqlite
+- bin/respaldar.sh nube
+estado: activo
+interfaz: cli
+entrada: "~/Documents, ~/Zotero, ~/Pictures, ~/Videos, ~/.dotfiles, koreader-respaldo, osint-autoauditoria, ~/Music, ~/Templates, ~/Downloads y ~/.config/systemd/user; de WAQAYCHAY_DATOS: repos.txt, incluir-nube.txt y excluir-nube.txt (generados del manifiesto del autor)"
+depende_de:
+- core/env.sh
+- core/shell-lib/logger.sh
+- core/py-common/manifiesto.py
+- rsync
+- git
+- python3
+- restic (solo nube; la copia 3 espera la cuenta del autor)
+pruebas: python3 -m pytest -q tests   # dry-run sin escrituras, destino de solo lectura sin sello
+nota: sale de meta/respaldos el 2026-12-07 para poder publicarse; los datos del autor (repos.txt, incluir-nube.txt, excluir-nube.txt y registro/) se quedan en WAQAYCHAY_DATOS, fuera de esta herramienta. La corren los timers respaldo-documents, integridad-manifiesto, integridad-git, integridad-sqlite, respaldo-nube y respaldo-nube-check; solo borra en la rotación declarada y dentro de la sede
