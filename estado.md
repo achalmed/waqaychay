@@ -25,7 +25,7 @@ Lo que se movió: `bin/respaldar.sh`, `tests/`, `excluir-espejo.txt` y `suite.ym
 `excluir-nube.txt`, `registro/` y `manifiestos/`, porque nombran al cliente del autor.
 
 **La historia no se trajo.** Un `git subtree split` habría traído también la historia de las tres listas, que
-nombran al despacho, y este repo está pensado para publicarse. La historia completa sigue en `meta`, que es privado.
+nombran a su cliente, y este repo está pensado para publicarse. La historia completa sigue en `meta`, que es privado.
 
 **Guarda de periodo, cadencia diaria y unidades versionadas (2026-12-07; el autor lo aprobó él mismo en sesión).**
 `manifiesto`, `git` y `sqlite` ya no dependen de correr en un minuto concreto: disparan `*-*-* 06:00:00` y la guarda
@@ -51,13 +51,14 @@ antes, y las pruebas lo vigilan. Escribir el contrato destapó tres cifras que m
 JSON de la papelera, la rotación corrida un día y un «saltó 0 veces» sin saltos en el diario—: corregidas, con
 prueba. Cada vista, los atajos y el porqué, en `studio/README.md`.
 
+**Licencia MIT y repo público (2026-12-07).** El autor pidió ponerle `LICENSE` y subirlo: lleva el MIT de la casa,
+el mismo archivo que `pichay`, `gui-comun` y los studios, y el remoto es `achalmed/waqaychay` (N 6.7 · RQ-SEC-06).
+
 ## En curso
 
 Nada: los timers habilitados corren desde aquí, los de la nube están apagados a propósito y la ventana solo lee.
 ## Por hacer
 
-- 2026-12-07 · **Elegir licencia** (dueño: autor): sin `LICENSE` no puede publicarse, y la norma 6.7 la exige en un
-  repo público. `filesystem-studio` tiene el mismo pendiente.
 - 2026-12-07 · **El manifiesto de sumas y el espejo no usan las mismas exclusiones** (dueño: autor): `manifiesto()`
   lleva su propia lista de `-name` y no excluye `.claude/worktrees/`, que el espejo sí excluye, así que RQ-PRE-01
   falla siempre en el doctor. Lo limpio es que `manifiesto()` lea `excluir-espejo.txt`, pero cambia qué queda bajo
@@ -66,11 +67,9 @@ Nada: los timers habilitados corren desde aquí, los de la nube están apagados 
   («no quiero respaldos en nube por ahora»), así que las dos copias que existen viven en la misma habitación y
   `datafw/data` (297 GB en el SSD) no tiene segunda copia en ninguna parte. Queda anotado para cuando lo reconsidere:
   basta crear `~/.config/restic/env` y quitar las dos unidades de `APAGADAS`.
-- 2026-12-07 · **Los binarios del despacho siguen fuera de git** (dueño: autor): esa noche entró en git el registro
-  en texto de Qillqa (commit `f2b72d7` de `despacho`), pero los PDF, imágenes y video quedaron ignorados a propósito:
-  confirmarlos haría crecer el `.git` en un orden de magnitud y el repo no tiene remoto, así que no daría ninguna
-  copia fuera del disco interno. Hoy los protege solo el espejo. Para verlo:
-  `git -C despacho count-objects -vH` y `du -sh despacho/documentos`.
+- 2026-12-07 · **Un repo privado del autor guarda sus binarios fuera de git** (dueño: autor): sus PDF, imágenes y
+  video están ignorados a propósito (confirmarlos haría crecer su `.git` en un orden de magnitud y, sin remoto, no
+  daría ninguna copia fuera del disco interno), así que hoy los protege solo el espejo. Decidir si basta.
 
 ## Futuro
 

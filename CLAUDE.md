@@ -15,7 +15,7 @@ Guía para el asistente. Rige la del raíz (`~/Documents/CLAUDE.md`); aquí solo
   cuidado del disco es de `pichay`; la vigilancia del sistema, de `scripts-linux`. Si alguien pide meter limpieza
   aquí, se discute antes con el autor, no se hace.
 - **Nada del autor entra en este repo.** Las listas que nombran a su cliente (`repos.txt`, `incluir-nube.txt`,
-  `excluir-nube.txt`) y su `registro/` viven en `WAQAYCHAY_DATOS`, fuera. Una ruta de su despacho, de su vault o de
+  `excluir-nube.txt`) y su `registro/` viven en `WAQAYCHAY_DATOS`, fuera. Una ruta de su trabajo, de su vault o de
   sus carpetas sensibles escrita aquí es un fallo, no un detalle (regla 7 del raíz).
 - **Las unidades se renderizan desde `systemd/*.in`; la instalada no se edita.** `bin/respaldar.sh instalar`
   (simula sin `--aplicar`) las escribe en `~/.config/systemd/user`, habilita los cuatro timers y deja apagados los
@@ -65,7 +65,7 @@ Guía para el asistente. Rige la del raíz (`~/Documents/CLAUDE.md`); aquí solo
   la condición. Con guarda, la tarea corre **la primera vez que el disco esté puesto**, no en un minuto concreto.
 - **Rutas solo por `core/env.sh` / `core/env.py`**, y una variable nueva entra en los dos (regla 2 del raíz).
 - **Simula por defecto donde se pueda**: `--dry-run` no escribe, no borra y no sella.
-- Repo **sin remoto todavía**: el autor decide si se publica y con qué licencia.
+- Repo **público** (`achalmed/waqaychay`) con **licencia MIT** (N 6.7); los datos del autor, fuera, por `WAQAYCHAY_DATOS`.
 
 ## Trampas
 
