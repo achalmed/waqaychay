@@ -8,9 +8,17 @@ actualizado: 2026-12-07
 ## Hecho
 
 Nace el **2026-12-07** al salir de `meta/respaldos`, por decisión del autor: dos proyectos separados, uno que guarda
-(este) y otro que libera espacio (`qullqa`), porque borrar y guardar son criterios opuestos. La herramienta funciona
+(este) y otro que libera espacio (`pichay`), porque borrar y guardar son criterios opuestos. La herramienta funciona
 y los seis timers corren desde aquí, verificado con un `systemctl --user start respaldo-documents.service` que salió
 0 y selló `2026-12-07T06:21:01Z`.
+
+**El nombre lo confirmó el autor el 2026-12-07 y es definitivo: Waqaychay.** Se deja escrito porque ese día hubo una
+propuesta de llamarlo «Qullqa» —el depósito donde se guardaba el abasto para los años malos, que describe bien un
+respaldo— y una sesión la dio por decidida. El autor, preguntado directamente, respondió «déjalo en Waqaychay». El
+nombre `qullqa` queda libre y sin uso; el proyecto de limpieza se llama `pichay`. **No se renombra este repo sin que
+el autor lo pida él mismo**: un renombre aquí toca seis unidades de systemd, y `core/renombrar.py` reescribe los
+textos pero no los nombres de archivo, así que un descuido deja los `.service` apuntando a un ejecutable inexistente
+y el respaldo deja de correr sin que nadie se entere.
 
 Lo que se movió: `bin/respaldar.sh`, `tests/`, `excluir-espejo.txt` y `suite.yml`. Lo que se quedó en
 `meta/respaldos` (y que esta herramienta lee por `WAQAYCHAY_DATOS`): `repos.txt`, `incluir-nube.txt`,

@@ -12,7 +12,7 @@ Guía para el asistente. Rige la del raíz (`~/Documents/CLAUDE.md`); aquí solo
 
 - **Un solo oficio: que no se pierda nada.** Waqaychay copia y comprueba. **No limpia, no libera espacio, no vigila
   la memoria** (decisión del autor, 2026-12-07): borrar y guardar son criterios opuestos y no comparten programa. El
-  cuidado del disco es de `qullqa`; la vigilancia del sistema, de `scripts-linux`. Si alguien pide meter limpieza
+  cuidado del disco es de `pichay`; la vigilancia del sistema, de `scripts-linux`. Si alguien pide meter limpieza
   aquí, se discute antes con el autor, no se hace.
 - **Nada del autor entra en este repo.** Las listas que nombran a su cliente (`repos.txt`, `incluir-nube.txt`,
   `excluir-nube.txt`) y su `registro/` viven en `WAQAYCHAY_DATOS`, fuera. Una ruta de su despacho, de su vault o de
