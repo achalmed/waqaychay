@@ -73,6 +73,5 @@ Nada: los timers habilitados corren desde aquí, los de la nube están apagados 
 
 ## Futuro
 
-- Publicarlo, una vez elegida la licencia: ni la herramienta ni la ventana llevan nada del autor.
 - Una captura de la ventana para su README, si el autor la quiere: tendría que hacerla él o recortarse, porque la
   ventana enseña sus rutas, sus repos y los nombres de su papelera, y nada de eso entra en un repo que se publica.
