@@ -5,7 +5,7 @@
 set -euo pipefail
 umask 077
 #
-# Uso: respaldar.sh [--dry-run] <espejo|manifiesto|git|sqlite|nube|nube-check|verificar|instalar|desinstalar>
+# Uso: respaldar.sh [--dry-run] <espejo|manifiesto|git|sqlite|nube|nube-check|verificar|datos|instalar|desinstalar>
 #   espejo      copia 2: rsync -a --delete al SSD, con papelera de 30 días; ~/Documents, ~/Zotero y el home útil (diario 05:00)
 #               (el home útil incluye HUELLA_DATOS_DIR, los datos sensibles de Huella Studio: solo al SSD, nunca a la nube)
 #   manifiesto  sumas sha256 de ~/Documents en $RESPALDOS_DIR/manifiestos/<AAAA-MM>.sha256 (uno al mes; se
@@ -17,6 +17,8 @@ umask 077
 #   nube        copia 3a con restic; APAGADA por decisión del autor el 2026-12-07 (el código y la unidad quedan)
 #   nube-check  restic check y forget --prune de la copia 3a; apagada con la anterior
 #   verificar   ejecutable, timer y sello de las seis unidades; no escribe. Sale 2 si algo no va a correr
+#   datos       lo mismo que `verificar`, más la papelera y los repos sin remoto, en JSON con versión, para la
+#               ventana (studio/); solo lee y sale 0 aunque falte todo (un sello ausente es un dato, no un error)
 #   instalar    pone las unidades desde systemd/*.in (simula sin --aplicar); no habilita las de APAGADAS
 #   desinstalar las detiene y las borra (simula sin --aplicar)
 #   --forzar    corre aunque la guarda de periodo diga que ya se hizo (manifiesto, git, sqlite)
@@ -90,13 +92,32 @@ uso() { sed -n '/^# Uso:/,/^#   --dry-run/p' "${BASH_SOURCE[0]}" | sed 's/^# \{0
 lento() { nice -n 15 ionice -c3 "$@"; }                      # rsync y sumas, al fondo (RAM 15 GB, disco compartido)
 filtrar() { grep "$@" || [ $? -eq 1 ]; }                     # grep cuyo «sin coincidencias» (1) no es error; 2 sí lo es
 
+json_cadena() {   # escapa lo imprescindible de JSON (para `datos`): sin jq y sin python
+  local s="${1-}"
+  s="${s//\\/\\\\}"; s="${s//\"/\\\"}"
+  s="${s//$'\n'/\\n}"; s="${s//$'\r'/\\r}"; s="${s//$'\t'/\\t}"
+  printf '"%s"' "$s"
+}
+
 # RESPALDAR_PRUEBA_MONTADO=1 solo lo fijan las pruebas (respaldos/tests): un directorio temporal hace de SSD montado.
 ssd_montado() { [ "${RESPALDAR_PRUEBA_MONTADO:-0}" = 1 ] || mountpoint -q -- "$ARCHDISK_DIR"; }
 
-sede() {   # la sede resuelta, solo si el SSD está montado y la sede vive en él
-  ssd_montado || { log_warn "SSD no montado en $ARCHDISK_DIR: sin copia y sin sello (el doctor avisará por P01–P04)"; return 1; }
+# `sede_leer` solo resuelve y no crea nada: la usa `datos`, que tiene que poder mirar el estado con el SSD
+# desenchufado sin dejar carpetas detrás. `sede` es la de siempre: la misma comprobación, y además la prepara.
+sede_leer() {   # fija SEDE si el SSD está montado y la sede vive en él; 1 sin montar, 2 fuera del SSD. No escribe
+  ssd_montado || return 1
   SEDE="$(readlink -f -- "$RESPALDOS_DIR")"
-  case "$SEDE/" in "$(readlink -f -- "$ARCHDISK_DIR")"/*) ;; *) log_error "RESPALDOS_DIR ($SEDE) no está dentro de $ARCHDISK_DIR"; exit 1 ;; esac
+  case "$SEDE/" in "$(readlink -f -- "$ARCHDISK_DIR")"/*) ;; *) return 2 ;; esac
+  return 0
+}
+
+sede() {   # la sede resuelta y preparada, solo si el SSD está montado y la sede vive en él
+  local rc=0
+  sede_leer || rc=$?
+  case "$rc" in
+    1) log_warn "SSD no montado en $ARCHDISK_DIR: sin copia y sin sello (el doctor avisará por P01–P04)"; return 1 ;;
+    2) log_error "RESPALDOS_DIR ($SEDE) no está dentro de $ARCHDISK_DIR"; exit 1 ;;
+  esac
   if [ "$SIMULAR" = 0 ]; then mkdir -p -- "$SEDE"/{espejo,papelera,manifiestos,git-bundles,sqlite,cliente,registro}; fi
   return 0
 }
@@ -612,81 +633,285 @@ diario_saltos() {   # NOMBRE EPOCH: cuántas veces systemd saltó esa unidad por
   journalctl --user -u "$u.service" --since "@$2" --no-pager 2>/dev/null | grep -ci 'unmet condition' || true
 }
 
-verificar() {
-  local estado=0 u nombre orden exe ahora t edad aviso vencido hab act prox
-  log_section "verificar"
-  ahora="$(date +%s)"
+# ── el estado de una unidad y de un sello: una implementación, dos presentaciones ─────────────────────────────────
+# `verificar` lo cuenta en palabras y `datos` lo imprime en JSON, pero el veredicto se calcula UNA sola vez, aquí.
+# Si se calculara dos veces, la ventana y la terminal podrían discrepar sobre si el respaldo está corriendo, que es
+# justamente la duda que esta herramienta existe para no dejar abierta.
+systemd_consultable() {   # 0 si las unidades del usuario son las de verdad; si no, no se le pregunta a systemd
+  [ "$SYSTEMD_USUARIO_DIR" = "${XDG_CONFIG_HOME:-$HOME/.config}/systemd/user" ] \
+    && command -v systemctl >/dev/null 2>&1
+}
 
+estado_unidad() {   # NOMBRE ORDEN → U_*; sale 0 siempre (una unidad sin instalar es un dato, no un error)
+  local nombre="$1" unidad="$SYSTEMD_USUARIO_DIR/$1.service" timer="$SYSTEMD_USUARIO_DIR/$1.timer"
+  U_NOMBRE="$nombre"; U_ORDEN="$2"; U_INSTALADA=0; U_EXE=""; U_CALENDARIO=""
+  U_HABILITADA=""; U_ACTIVA=""; U_PROXIMA=""; U_ULTIMA=""
+  U_APAGADA=0; apagada "$nombre" && U_APAGADA=1
+  U_NIVEL=negativo; U_MOTIVO=""
+  if [ ! -f "$unidad" ]; then U_NIVEL=neutro; U_MOTIVO="no hay unidad instalada"; return 0; fi
+  U_INSTALADA=1
+  [ -f "$timer" ] && U_CALENDARIO="$(sed -n 's/^OnCalendar=//p' "$timer" | head -1)"
+  U_EXE="$(sed -n 's/^ExecStart=\([^ ]*\).*/\1/p' "$unidad" | head -1)"
+  U_EXE="${U_EXE//%h/$HOME}"
+  if [ -z "$U_EXE" ]; then U_MOTIVO="la unidad no declara ExecStart"; return 0; fi
+  if [ ! -x "$U_EXE" ]; then
+    U_MOTIVO="ExecStart apunta a un ejecutable que no existe o no se puede ejecutar: $U_EXE"; return 0
+  fi
+  # Un .service correcto no basta: lo que dispara es el .timer, y puede estar deshabilitado, enmascarado o recién
+  # instalado sin haber corrido nunca. Eso no se ve hasta que el sello envejece, y entretanto «instalado» se
+  # confunde con «funcionando». Sin systemd de verdad (las pruebas) no se pregunta: se queda en lo que dice el archivo.
+  if ! systemd_consultable; then U_NIVEL=positivo; return 0; fi
+  U_HABILITADA="$(systemctl --user is-enabled "$nombre.timer" 2>/dev/null || true)"
+  U_ACTIVA="$(systemctl --user is-active "$nombre.timer" 2>/dev/null || true)"
+  U_PROXIMA="$(systemctl --user show "$nombre.timer" -p NextElapseUSecRealtime --value 2>/dev/null || true)"
+  U_ULTIMA="$(systemctl --user show "$nombre.timer" -p LastTriggerUSec --value 2>/dev/null || true)"
+  case "$U_PROXIMA" in n/a|0|"") U_PROXIMA="" ;; *) U_PROXIMA="$(date -Iseconds -d "$U_PROXIMA" 2>/dev/null || printf '%s' "$U_PROXIMA")" ;; esac
+  case "$U_ULTIMA" in n/a|0|"") U_ULTIMA="" ;; *) U_ULTIMA="$(date -Iseconds -d "$U_ULTIMA" 2>/dev/null || printf '%s' "$U_ULTIMA")" ;; esac
+  if [ "$U_APAGADA" = 1 ]; then
+    U_NIVEL=inactivo
+    U_MOTIVO="apagado a propósito (${U_HABILITADA:-sin instalar}/${U_ACTIVA:-inactivo})"
+    return 0
+  fi
+  if [ "$U_HABILITADA" != enabled ] || [ "$U_ACTIVA" != active ]; then
+    U_MOTIVO="${U_HABILITADA:-sin instalar}/${U_ACTIVA:-inactivo}"; return 0
+  fi
+  U_NIVEL=positivo
+  return 0
+}
+
+estado_sello() {   # ORDEN AVISO VENCIDO → S_*; el veredicto del sello, calculado una sola vez
+  local n="$1" aviso="$2" vencido="$3" t ahora saltos veces
+  S_ORDEN="$n"; S_ULTIMO=""; S_EDAD=-1; S_NUNCA=1; S_SALTADAS=0; S_MOTIVO_SALTO=""
+  S_NIVEL=negativo; S_PORQUE=""
+  # Que un sello ausente sea aviso o fallo lo decide APAGADAS, no una lista de nombres escrita aquí: así «el autor
+  # apagó esto a propósito» y «esto dejó de correr» siguen siendo dos cosas distintas aunque la decisión cambie.
+  S_APAGADA=0; apagada "$(unidad_de "$n")" && S_APAGADA=1
+  if [ ! -f "$REG/$n.ultimo" ]; then
+    if [ "$S_APAGADA" = 1 ]; then
+      S_NIVEL=inactivo
+      S_PORQUE="NUNCA ha corrido: no hay ninguna copia fuera de casa (apagada por decisión del autor)"
+    else
+      S_PORQUE="nunca ha corrido y no hay sello"
+    fi
+    return 0
+  fi
+  S_NUNCA=0
+  S_ULTIMO="$(cat -- "$REG/$n.ultimo")"
+  ahora="$(date +%s)"
+  t="$(date -d "$S_ULTIMO" +%s 2>/dev/null || echo 0)"
+  S_EDAD=$(( (ahora - t) / 3600 ))
+  if [ "$S_EDAD" -lt "$aviso" ]; then S_NIVEL=positivo; return 0; fi
+  # Un sello viejo tiene dos causas que piden lo contrario: la tarea está rota (hay que arreglar la unidad) o
+  # systemd la SALTÓ porque el disco no estaba puesto (hay que enchufarlo). Se ven igual en el sello y systemd
+  # cuenta la saltada como éxito, así que se mira el diario: el 2026-12-01 el manifiesto mensual se saltó por
+  # `ConditionPathIsMountPoint` y nadie lo supo en 36 días.
+  if saltos="$(diario_saltos "$n" "$t")" && [ -n "$saltos" ] && [ "$saltos" -gt 0 ] 2>/dev/null; then
+    S_SALTADAS="$saltos"
+    S_MOTIVO_SALTO="el disco no estaba puesto"
+    [ "$saltos" = 1 ] && veces="una vez" || veces="$saltos veces"
+    S_PORQUE="systemd la saltó $veces desde entonces porque el disco no estaba puesto: enchúfelo y corra «respaldar.sh $n»"
+  elif [ "$S_EDAD" -ge "$vencido" ]; then
+    S_PORQUE="sin rastro de que se saltara: revise la unidad con «systemctl --user status $(unidad_de "$n").service»"
+  fi
+  if [ "$S_EDAD" -ge "$vencido" ]; then S_NIVEL=negativo; else S_NIVEL=neutro; fi
+  return 0
+}
+
+# ── datos: el mismo estado, en JSON, para que la ventana no vuelva a calcularlo ───────────────────────────────────
+# `verificar` lo imprime para una persona; `datos` para un programa. Son LAS MISMAS funciones: `estado_unidad` y
+# `estado_sello` dan el veredicto y aquí solo se formatea.
+#
+# Por qué así y no portando la lógica a Python, que es lo que hace un studio normal con sus servicios: este programa
+# es Bash y no se puede importar. Las dos opciones honestas eran duplicar en Python el veredicto sobre si el
+# respaldo corre —la cifra que esta herramienta existe para no dejar en duda— o darle al motor un contrato de datos.
+# Se eligió lo segundo: **una implementación, dos presentaciones**. Un cambio de criterio se hace una vez, aquí, y
+# la terminal y la ventana no pueden discrepar porque leen lo mismo. Si a una vista le falta un dato, se amplía
+# este JSON; no se vuelve a calcular nada en Python ni en QML.
+#
+# Solo lee: no crea la sede, no sella, no borra y no habla con systemd más de lo que ya hace `verificar`. Sale 0
+# aunque falte todo: un sello que no existe, un disco sin montar y una unidad sin instalar son datos, no errores.
+# Sin dependencias (ni jq ni python): JSON a mano, con `json_cadena` escapando lo imprescindible.
+DATOS_VERSION=1
+
+datos_sede() {
+  local montada=false ruta="$RESPALDOS_DIR"
+  if [ -n "${SEDE:-}" ]; then montada=true; ruta="$SEDE"; fi
+  printf '"sede":{"montada":%s,"archdisk":%s,"respaldos":%s,"papelera_dias":%s,"datos":%s}' \
+    "$montada" "$(json_cadena "$ARCHDISK_DIR")" "$(json_cadena "$ruta")" "$PAPELERA_DIAS" "$(json_cadena "$DATOS")"
+}
+
+# Una por sello: qué copia está al día y cuál no, con la edad y los umbrales que vigila `verificar` (y el doctor).
+datos_copias() {
+  local u orden aviso vencido coma=""
+  printf '"copias":['
+  for u in $UMBRALES; do
+    orden="${u%%:*}"; aviso="$(printf '%s' "$u" | cut -d: -f2)"; vencido="$(printf '%s' "$u" | cut -d: -f3)"
+    estado_sello "$orden" "$aviso" "$vencido"
+    printf '%s{"orden":%s,"unidad":%s,"ultimo":%s,"edad_horas":%s,"aviso_horas":%s,"vencido_horas":%s,"nivel":%s,"nunca":%s,"apagada":%s,"saltadas":%s,"motivo_salto":%s,"porque":%s}' \
+      "$coma" "$(json_cadena "$orden")" "$(json_cadena "$(unidad_de "$orden")")" \
+      "$([ -n "$S_ULTIMO" ] && json_cadena "$S_ULTIMO" || printf null)" \
+      "$([ "$S_EDAD" -ge 0 ] && printf '%s' "$S_EDAD" || printf null)" "$aviso" "$vencido" "$(json_cadena "$S_NIVEL")" \
+      "$([ "$S_NUNCA" = 1 ] && printf true || printf false)" \
+      "$([ "$S_APAGADA" = 1 ] && printf true || printf false)" \
+      "$S_SALTADAS" "$(json_cadena "$S_MOTIVO_SALTO")" "$(json_cadena "$S_PORQUE")"
+    coma=","
+  done
+  printf ']'
+}
+
+# Una por unidad: qué hizo cada timer y cuándo, si está habilitado y activo, y si está apagado a propósito.
+datos_unidades() {
+  local u coma=""
+  printf '"unidades":['
   for u in $UNIDADES; do
-    nombre="${u%%:*}"; orden="${u##*:}"
-    local unidad="$SYSTEMD_USUARIO_DIR/$nombre.service"
-    if [ ! -f "$unidad" ]; then log_warn "$nombre: no hay unidad instalada"; [ "$estado" -lt 1 ] && estado=1; continue; fi
-    exe="$(sed -n 's/^ExecStart=\([^ ]*\).*/\1/p' "$unidad" | head -1)"
-    exe="${exe//%h/$HOME}"
-    if [ -z "$exe" ]; then log_error "$nombre: la unidad no declara ExecStart"; estado=2; continue; fi
-    if [ ! -x "$exe" ]; then
-      log_error "$nombre: ExecStart apunta a un ejecutable que no existe o no se puede ejecutar: $exe"
-      log_error "  → el respaldo «$orden» NO está corriendo, y no avisa. Corrija la unidad y pruebe con: systemctl --user start $nombre.service"
-      estado=2; continue
-    fi
-    # Un .service correcto no basta: lo que lo dispara es su .timer, y un timer puede estar deshabilitado, enmascarado
-    # o recién instalado sin haber corrido nunca. Eso no se ve hasta que el sello envejece —hasta 35 días con el
-    # mensual— y entretanto «instalado» se confunde con «funcionando».
-    # Solo se consulta a systemd si las unidades son las de verdad: con SYSTEMD_USUARIO_DIR apuntando a otro sitio
-    # (las pruebas), preguntar por el estado del timer leería la máquina real y el aislamiento se perdería.
-    if [ "$SYSTEMD_USUARIO_DIR" = "${XDG_CONFIG_HOME:-$HOME/.config}/systemd/user" ] && command -v systemctl >/dev/null 2>&1; then
-      hab="$(systemctl --user is-enabled "$nombre.timer" 2>/dev/null || true)"
-      act="$(systemctl --user is-active "$nombre.timer" 2>/dev/null || true)"
-      if apagada "$nombre"; then
-        log_info "$nombre.timer: apagado a propósito (${hab:-sin instalar}/${act:-inactivo}); «$orden» no se dispara solo"
-        continue
+    estado_unidad "${u%%:*}" "${u##*:}"
+    printf '%s{"nombre":%s,"orden":%s,"instalada":%s,"ejecutable":%s,"calendario":%s,"habilitada":%s,"activa":%s,"ultima":%s,"proxima":%s,"apagada":%s,"nivel":%s,"motivo":%s}' \
+      "$coma" "$(json_cadena "$U_NOMBRE")" "$(json_cadena "$U_ORDEN")" \
+      "$([ "$U_INSTALADA" = 1 ] && printf true || printf false)" \
+      "$(json_cadena "$U_EXE")" "$(json_cadena "$U_CALENDARIO")" \
+      "$(json_cadena "$U_HABILITADA")" "$(json_cadena "$U_ACTIVA")" \
+      "$([ -n "$U_ULTIMA" ] && json_cadena "$U_ULTIMA" || printf null)" \
+      "$([ -n "$U_PROXIMA" ] && json_cadena "$U_PROXIMA" || printf null)" \
+      "$([ "$U_APAGADA" = 1 ] && printf true || printf false)" \
+      "$(json_cadena "$U_NIVEL")" "$(json_cadena "$U_MOTIVO")"
+    coma=","
+  done
+  printf ']'
+}
+
+# Qué hay en la papelera del espejo y cuándo rota. La rotación la hace `espejo`: borra la carpeta cuyo nombre sea
+# ESTRICTAMENTE anterior al corte (hoy menos PAPELERA_DIAS), así que «rota_ya» es la que se iría en una corrida de
+# ahora mismo, no una que ya se fue. Y por eso la cuenta atrás es PAPELERA_DIAS + 1 − edad, no PAPELERA_DIAS −
+# edad: la carpeta de hace exactamente 30 días sobrevive la corrida de hoy (su nombre es igual al corte, no
+# anterior) y se va en la de mañana. Decir «0 días» de algo que la próxima corrida no borra es una cifra que miente.
+datos_papelera() {
+  local d f bytes corte hoy edad total=0 n=0 coma=""
+  printf '"papelera":{"dias":%s,"carpetas":[' "$PAPELERA_DIAS"
+  if [ -n "${SEDE:-}" ] && [ -d "$SEDE/papelera" ]; then
+    corte="$(date -d "$PAPELERA_DIAS days ago" +%F)"; hoy="$(date +%s)"
+    for d in "$SEDE"/papelera/[0-9][0-9][0-9][0-9]-[0-9][0-9]-[0-9][0-9]; do
+      [ -d "$d" ] || continue
+      f="$(basename -- "$d")"
+      edad=$(( (hoy - $(date -d "$f" +%s 2>/dev/null || echo "$hoy")) / 86400 ))
+      bytes="$(du -sb --one-file-system -- "$d" 2>/dev/null | cut -f1)"
+      bytes="${bytes:-0}"
+      total=$(( total + bytes )); n=$(( n + 1 ))
+      printf '%s{"fecha":%s,"bytes":%s,"edad_dias":%s,"rota_en_dias":%s,"rota_ya":%s}' \
+        "$coma" "$(json_cadena "$f")" "$bytes" "$edad" \
+        "$([ "$f" \< "$corte" ] && printf 0 || printf '%s' "$(( PAPELERA_DIAS + 1 - edad ))")" \
+        "$([ "$f" \< "$corte" ] && printf true || printf false)"
+      coma=","
+    done
+  fi
+  printf '],"total_bytes":%s,"carpetas_n":%s}' "$total" "$n"
+}
+
+# Qué repos no tienen remoto: son los que `git` empaqueta en bundles, y su única copia fuera del disco interno.
+# `remoto` sale de repos.txt (lo declara el manifiesto del autor) y `estado` del git.tsv de la última corrida.
+datos_repos() {
+  local id rel remoto estado coma="" total=0 sin=0 con_bundle=0 n_b ultimo
+  declare -A ESTADOS=()
+  if [ -f "$REG/git.tsv" ]; then
+    while IFS=$'\t' read -r id rel estado; do
+      [ -n "$id" ] && ESTADOS["$id"]="$estado"
+    done < "$REG/git.tsv"
+  fi
+  printf '"repos":{"lista":['
+  if [ -f "$REPOS" ]; then
+    while IFS=$'\t' read -r id rel remoto; do
+      case "$id" in ''|\#*) continue ;; esac
+      total=$(( total + 1 )); n_b=0; ultimo=""
+      if [ "$remoto" = no ]; then
+        sin=$(( sin + 1 ))
+        if [ -n "${SEDE:-}" ]; then
+          shopt -s nullglob
+          local -a bs=("$SEDE/git-bundles/$id"-[0-9][0-9][0-9][0-9]-[0-9][0-9].bundle)
+          shopt -u nullglob
+          n_b=${#bs[@]}
+          if [ "$n_b" -gt 0 ]; then
+            ultimo="$(basename -- "${bs[$((n_b - 1))]}")"; ultimo="${ultimo#"$id"-}"; ultimo="${ultimo%.bundle}"
+            con_bundle=$(( con_bundle + 1 ))
+          fi
+        fi
       fi
-      if [ "$hab" != "enabled" ] || [ "$act" != "active" ]; then
-        log_error "$nombre.timer: ${hab:-sin instalar}/${act:-inactivo}, así que «$orden» NO se va a disparar solo"
-        estado=2; continue
-      fi
-      prox="$(systemctl --user show "$nombre.timer" -p NextElapseUSecRealtime --value 2>/dev/null)"
-      [ -n "$prox" ] && [ "$prox" != "n/a" ] && log_ok "$nombre → $exe · próxima: $prox" && continue
-    fi
-    log_ok "$nombre → $exe"
+      printf '%s{"id":%s,"ruta":%s,"remoto":%s,"estado":%s,"bundles":%s,"ultimo_bundle":%s}' \
+        "$coma" "$(json_cadena "$id")" "$(json_cadena "$rel")" \
+        "$([ "$remoto" = no ] && printf false || printf true)" \
+        "$(json_cadena "${ESTADOS[$id]-}")" "$n_b" \
+        "$([ -n "$ultimo" ] && json_cadena "$ultimo" || printf null)"
+      coma=","
+    done < "$REPOS"
+  fi
+  printf '],"total":%s,"sin_remoto":%s,"con_bundle":%s,"bundles_por_repo":%s,"lista_presente":%s}' \
+    "$total" "$sin" "$con_bundle" "$BUNDLES_N" "$([ -f "$REPOS" ] && printf true || printf false)"
+}
+
+# El aviso que `verificar` da y que la ventana tiene que repetir: mientras la copia 3a no exista, las dos copias
+# que hay viven en la misma habitación, y un robo, un incendio o un cifrado se las lleva juntas. Es un riesgo
+# aceptado por el autor (apagó la nube el 2026-12-07), no un error que esconder ni un fallo que pintar en rojo.
+datos_fuera_de_casa() {
+  local hay=false nube_apagada=false
+  [ -f "$REG/nube.ultimo" ] && hay=true
+  apagada "respaldo-nube" && nube_apagada=true
+  printf '"fuera_de_casa":{"hay":%s,"apagada":%s,"motivo":%s}' "$hay" "$nube_apagada" \
+    "$(json_cadena "la copia 3a está apagada por decisión del autor (2026-12-07): las dos copias que existen viven en la misma habitación")"
+}
+
+datos() {
+  LOG_TODO_STDERR=true            # lo del logger, a stderr: la salida estándar es JSON y nada más
+  sede_leer || SEDE=""            # fija SEDE solo si el SSD está montado; no crea nada
+  printf '{"version":%s,"generado":%s,' "$DATOS_VERSION" "$(json_cadena "$(date -u +%Y-%m-%dT%H:%M:%SZ)")"
+  datos_sede; printf ','
+  datos_copias; printf ','
+  datos_unidades; printf ','
+  datos_papelera; printf ','
+  datos_repos; printf ','
+  datos_fuera_de_casa
+  printf '}\n'
+  return 0
+}
+
+verificar() {
+  local estado=0 u orden aviso vencido
+  log_section "verificar"
+
+  # Las seis unidades: que el ExecStart exista y que el timer vaya a disparar. El veredicto lo da
+  # `estado_unidad`, el mismo que lee `datos`, para que la ventana y la terminal no puedan discrepar.
+  for u in $UNIDADES; do
+    estado_unidad "${u%%:*}" "${u##*:}"
+    case "$U_NIVEL" in
+      inactivo) log_info "$U_NOMBRE.timer: $U_MOTIVO; «$U_ORDEN» no se dispara solo" ;;
+      neutro)   log_warn "$U_NOMBRE: $U_MOTIVO"; [ "$estado" -lt 1 ] && estado=1 ;;
+      negativo)
+        if [ "$U_INSTALADA" = 1 ] && [ -n "$U_EXE" ] && [ -x "$U_EXE" ]; then
+          log_error "$U_NOMBRE.timer: $U_MOTIVO, así que «$U_ORDEN» NO se va a disparar solo"
+        else
+          log_error "$U_NOMBRE: $U_MOTIVO"
+          [ -n "$U_EXE" ] && log_error "  → el respaldo «$U_ORDEN» NO está corriendo, y no avisa. Corrija la unidad y pruebe con: systemctl --user start $U_NOMBRE.service"
+        fi
+        estado=2 ;;
+      *)
+        if [ -n "$U_PROXIMA" ]; then log_ok "$U_NOMBRE → $U_EXE · próxima: $U_PROXIMA"
+        else log_ok "$U_NOMBRE → $U_EXE"; fi ;;
+    esac
   done
 
+  # Los seis sellos: qué copia está al día. Mismos umbrales que vigila el doctor (P01–P06).
   for u in $UMBRALES; do
-    nombre="${u%%:*}"; aviso="$(printf '%s' "$u" | cut -d: -f2)"; vencido="$(printf '%s' "$u" | cut -d: -f3)"
-    if [ ! -f "$REG/$nombre.ultimo" ]; then
-      if [ "$nombre" = "nube" ] || [ "$nombre" = "nube-check" ]; then
-        # No es fallo —la copia 3a espera la cuenta del autor— pero tampoco es «todo bien»: mientras no exista, las
-        # dos copias que hay viven en la misma casa, y un robo, un incendio o un cifrado se las lleva juntas.
-        log_warn "$nombre: NUNCA ha corrido: no hay ninguna copia fuera de casa (apagada por decisión del autor)"
-        [ "$estado" -lt 1 ] && estado=1
-      else
-        log_error "$nombre: nunca ha corrido y no hay sello"; estado=2
-      fi
+    orden="${u%%:*}"; aviso="$(printf '%s' "$u" | cut -d: -f2)"; vencido="$(printf '%s' "$u" | cut -d: -f3)"
+    estado_sello "$orden" "$aviso" "$vencido"
+    if [ "$S_NUNCA" = 1 ]; then
+      # La copia 3a no es fallo mientras el autor la tenga apagada, pero tampoco es «todo bien»: sin ella, las dos
+      # copias que hay viven en la misma casa, y un robo, un incendio o un cifrado se las lleva juntas.
+      if [ "$S_NIVEL" = inactivo ]; then log_warn "$orden: $S_PORQUE"; [ "$estado" -lt 1 ] && estado=1
+      else log_error "$orden: $S_PORQUE"; estado=2; fi
       continue
     fi
-    t="$(date -d "$(cat -- "$REG/$nombre.ultimo")" +%s 2>/dev/null || echo 0)"
-    edad=$(( (ahora - t) / 3600 ))
-    if [ "$edad" -lt "$aviso" ]; then
-      log_ok "$nombre: sello de hace ${edad} h"
-      continue
-    fi
-    # Un sello viejo tiene dos causas que piden lo contrario: la tarea está rota (hay que arreglar la unidad) o
-    # systemd la SALTÓ porque el disco no estaba puesto (hay que enchufarlo). Se ven igual en el sello y sistemd
-    # cuenta la saltada como éxito, así que se mira el diario: el 2026-12-01 el manifiesto mensual se saltó por
-    # `ConditionPathIsMountPoint` y nadie se enteró en 36 días. Y como la cadencia es mensual, perder la ventana
-    # cuesta hasta el mes siguiente, no un día.
-    porque=""
-    if saltos="$(diario_saltos "$nombre" "$t")" && [ -n "$saltos" ]; then
-      local veces; [ "$saltos" = 1 ] && veces="una vez" || veces="$saltos veces"
-      porque=" · systemd la saltó $veces desde entonces porque el disco no estaba puesto: enchúfelo y corra «respaldar.sh $nombre»"
-    elif [ "$edad" -ge "$vencido" ]; then
-      porque=" · sin rastro de que se saltara: revise la unidad con «systemctl --user status $(unidad_de "$nombre").service»"
-    fi
-    if [ "$edad" -ge "$vencido" ]; then
-      log_error "$nombre: último sello hace ${edad} h (vencido a las ${vencido} h)${porque}"; estado=2
-    else
-      log_warn "$nombre: último sello hace ${edad} h (aviso a las ${aviso} h)${porque}"; [ "$estado" -lt 1 ] && estado=1
-    fi
+    case "$S_NIVEL" in
+      positivo) log_ok "$orden: sello de hace ${S_EDAD} h" ;;
+      negativo) log_error "$orden: último sello hace ${S_EDAD} h (vencido a las ${vencido} h)${S_PORQUE:+ · $S_PORQUE}"; estado=2 ;;
+      *)        log_warn "$orden: último sello hace ${S_EDAD} h (aviso a las ${aviso} h)${S_PORQUE:+ · $S_PORQUE}"; [ "$estado" -lt 1 ] && estado=1 ;;
+    esac
   done
 
   case "$estado" in
@@ -705,7 +930,7 @@ main() {
       --forzar) FORZAR=1 ;;
       -h|--help) uso; exit 0 ;;
       --aplicar) APLICAR=1 ;;
-      espejo|manifiesto|git|sqlite|nube|nube-check|verificar|instalar|desinstalar)
+      espejo|manifiesto|git|sqlite|nube|nube-check|verificar|datos|instalar|desinstalar)
         [ -z "$cmd" ] || { uso >&2; exit 1; }; cmd="$1" ;;
       *) log_error "argumento desconocido: $1"; uso >&2; exit 1 ;;
     esac
@@ -713,9 +938,13 @@ main() {
   done
   [ -n "$cmd" ] || { uso >&2; exit 1; }
   INICIO=$SECONDS; INICIO_EPOCH="$(date +%s)"
+  # Con `datos` la salida estándar es JSON y nada más, así que todo lo del logger se va a stderr desde antes de
+  # que se escriba la primera línea; si no, un aviso del armazón dejaría al JSON sin poder analizarse.
+  [ "$cmd" = datos ] && LOG_TODO_STDERR=true
   [ "$SIMULAR" = 1 ] && log_info "simulación: nada se escribe, nada se borra, nada se sella"
   case "$cmd" in
     verificar) verificar ;;
+    datos) datos ;;
     espejo) espejo ;;
     manifiesto) manifiesto ;;
     git) git_ ;;

@@ -11,6 +11,14 @@ PY="${PYTHON:-python3}"
 bash -n bin/respaldar.sh
 echo "✓ sintaxis de bin/respaldar.sh"
 
+# La ventana corre con el Python del sistema (el único cuyo Qt carga Kirigami), así que es ese el que tiene
+# que poder compilarla: con $PYTHON apuntando a otro intérprete, un error de sintaxis saldría tarde.
+if [ -d studio ]; then
+  /usr/bin/python3 -m py_compile studio/main.py studio/waqaychay_app/*.py \
+    studio/waqaychay_app/services/*.py studio/waqaychay_app/controladores/*.py
+  echo "✓ sintaxis de studio/ con /usr/bin/python3"
+fi
+
 if "$PY" -c 'import pytest' 2>/dev/null; then
   echo "— con pytest —"
   exec "$PY" -m pytest -q tests

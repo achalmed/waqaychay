@@ -38,28 +38,31 @@ Guía para el asistente. Rige la del raíz (`~/Documents/CLAUDE.md`); aquí solo
   no se nota hasta que el sello envejece —hasta 35 días con el mensual— y entretanto «instalado» se confunde con
   «funcionando». La consulta a systemd se salta si `SYSTEMD_USUARIO_DIR` apunta a otro sitio: así las pruebas no
   leen la máquina real.
-- **Un sello viejo tiene dos causas opuestas y `verificar` las distingue.** O la tarea está rota (arregle la
-  unidad) o systemd la **saltó** por `ConditionPathIsMountPoint` porque el disco no estaba puesto (enchúfelo y
-  córrala a mano). Se ven igual en el sello, y systemd cuenta la saltada como `Result=success`, así que se mira
-  el diario. Pasó de verdad: el manifiesto mensual se saltó una vez y nadie lo supo en más de un mes. Y con
-  cadencia mensual, perder la ventana cuesta **hasta el mes siguiente**: `Persistent=true` no rescata esto,
-  porque el timer sí disparó.
+- **Un sello viejo tiene dos causas opuestas, y `verificar` y la ventana las distinguen.** O la tarea está rota
+  (arregle la unidad) o systemd la **saltó** por `ConditionPathIsMountPoint` porque el disco no estaba puesto
+  (enchúfelo y córrala a mano). Se ven igual en el sello, y systemd cuenta la saltada como `Result=success`, así
+  que se mira el diario: pasó de verdad, y nadie lo supo en más de un mes.
+- **La ventana no reimplementa nada, y el contrato es `datos`.** `studio/` lee `bin/respaldar.sh datos` y lanza
+  subcomandos; el guion sigue siendo la **única** puerta de escritura. Si a una vista le falta un dato, **se amplía
+  el JSON**: no se calcula en Python ni en QML, porque portar el veredicto daría dos respuestas posibles a la única
+  pregunta que esta herramienta contesta. `verificar` y `datos` salen de las mismas funciones (`estado_unidad`,
+  `estado_sello`) a propósito. Al tocar `verificar`, córralo antes y después y compare la salida; `tests/test_datos.py`
+  lo vigila. Subir la `version` del JSON obliga a subir `VERSION_CONTRATO` en
+  `studio/waqaychay_app/services/motor.py`.
 - **Solo borra en la rotación declarada y dentro de la sede.** `borrar_rotado()` se niega a borrar fuera de
   `$RESPALDOS_DIR` o fuera de una rotación nombrada. Esa guarda no se relaja ni se rodea.
 - **El espejo es la imagen fiel de `$HOME`**: cada origen va a `espejo/home/<su ruta relativa a $HOME>`, calculada,
   nunca escrita a mano ni aplanada. Un origen fuera de `$HOME` falla con su motivo; uno que resuelve a `$HOME` a
   secas (una carpeta XDG sin configurar) se omite con aviso y **no** tumba la corrida entera.
-- **Las tres de fijeza disparan a diario desde el 2026-12-07** (`*-*-* 06:00:00`), aprobado por el autor él mismo
-  en sesión. No hacen el trabajo cada día: lo decide la guarda. **No se vuelva a espaciar el `OnCalendar=`.**
-- **Las tareas espaciadas llevan guarda de periodo y deben poder correr a diario.** `manifiesto` se salta si el
-  `<AAAA-MM>.sha256` del mes ya existe; `git` y `sqlite` si su sello tiene menos de 144 h. `--forzar` lo salta todo.
-  **No se cambie esto a «mensual» o «semanal» en el timer creyendo que se corrige un despiste**: es deliberado y lo
-  pidió el autor. El motivo: la unidad lleva `ConditionPathIsMountPoint`, y una cadencia espaciada da **una sola
-  oportunidad por periodo**. Si el disco no está puesto a esa hora exacta, systemd salta la unidad, la cuenta como
-  `Result=success` y la siguiente oportunidad es el periodo siguiente. Pasó: el manifiesto mensual se saltó una vez
-  y estuvo más de un mes sin correr. `Persistent=true` no rescata este caso, porque el timer sí disparó; lo que no
-  se cumplió fue la condición. Con guarda, la tarea corre **la primera vez que el disco esté puesto**, no en un
-  minuto concreto.
+- **Las tres de fijeza disparan a diario** (`*-*-* 06:00:00`, desde el 2026-12-07, aprobado por el autor él mismo
+  en sesión) **y la guarda de periodo decide si toca**: `manifiesto` se salta si el `<AAAA-MM>.sha256` del mes ya
+  existe; `git` y `sqlite`, si su sello tiene menos de 144 h. `--forzar` lo salta todo. **No se vuelva a espaciar el
+  `OnCalendar=` a «mensual» o «semanal» creyendo que se corrige un despiste**: es deliberado y lo pidió el autor.
+  El motivo: la unidad lleva `ConditionPathIsMountPoint`, y una cadencia espaciada da **una sola oportunidad por
+  periodo**. Si el disco no está puesto a esa hora exacta, systemd salta la unidad, la cuenta como `Result=success`
+  y la siguiente oportunidad es el periodo siguiente. Pasó: el manifiesto mensual se saltó una vez y estuvo más de
+  un mes sin correr. `Persistent=true` no rescata este caso, porque el timer sí disparó; lo que no se cumplió fue
+  la condición. Con guarda, la tarea corre **la primera vez que el disco esté puesto**, no en un minuto concreto.
 - **Rutas solo por `core/env.sh` / `core/env.py`**, y una variable nueva entra en los dos (regla 2 del raíz).
 - **Simula por defecto donde se pueda**: `--dry-run` no escribe, no borra y no sella.
 - Repo **sin remoto todavía**: el autor decide si se publica y con qué licencia.
@@ -85,6 +88,7 @@ Guía para el asistente. Rige la del raíz (`~/Documents/CLAUDE.md`); aquí solo
 
 ```bash
 bin/respaldar.sh verificar              # sale 2 si alguna unidad apunta a un ejecutable que no existe
+bin/respaldar.sh datos | python3 -m json.tool   # el contrato de la ventana (studio/README.md §Verificar)
 bin/respaldar.sh instalar               # simula; con --aplicar renderiza las unidades y habilita los timers
 bin/respaldar.sh --dry-run espejo
 tests/run.sh                            # pytest si lo hay, unittest si no

@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!-- marca.svg — el icono del lanzador de Waqaychay: un disco guardado bajo techo, con el sello de la copia.
+     Sin texto y sin logotipo: el acento del studio solo vive aquí y en «Acerca de» (regla de la familia). -->
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" width="64" height="64">
+  <circle cx="32" cy="32" r="29" fill="currentColor" opacity="0.14"/>
+  <path d="M12 28 L32 13 L52 28" fill="none" stroke="currentColor" stroke-width="4" stroke-linecap="round" stroke-linejoin="round"/>
+  <rect x="18" y="30" width="28" height="19" rx="3" fill="none" stroke="currentColor" stroke-width="3"/>
+  <circle cx="32" cy="39" r="5" fill="none" stroke="currentColor" stroke-width="3"/>
+  <circle cx="32" cy="39" r="1.6" fill="currentColor"/>
+  <path d="M24 53 L40 53" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" opacity="0.55"/>
+</svg>

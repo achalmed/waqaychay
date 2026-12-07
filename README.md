@@ -5,24 +5,24 @@ estado: activo
 # waqaychay/ — Waqaychay, la copia y la integridad del ecosistema
 
 <!-- suite:inicio -->
-**Suite `waqaychay`** · objetivo *sistema* · estado *activo* · - · interfaz cli
+**Suite `waqaychay`** · objetivo *sistema* · estado *activo* · - · interfaz cli+gui
 
-copia 2 en espejo diario al SSD con papelera de 30 días y, a diario con guarda de periodo, manifiesto de sumas, git fsck con bundles e integridad SQLite; instala sus propias unidades desde systemd/*.in y sella registro/*.ultimo para el doctor (P01–P06)
+copia 2 en espejo diario al SSD con papelera de 30 días y, a diario con guarda de periodo, manifiesto de sumas, git fsck con bundles e integridad SQLite; instala sus propias unidades desde systemd/*.in, sella registro/*.ultimo para el doctor (P01–P06) y da el mismo estado en JSON («datos») a su ventana, Waqaychay Studio
 
 - Escribe en: externo, archivos · simula por defecto: no
 - Entrada: ~/Documents, ~/Zotero, ~/Pictures, ~/Videos, ~/.dotfiles, koreader-respaldo, osint-autoauditoria, ~/Music, ~/Templates, ~/Downloads y ~/.config/systemd/user; de WAQAYCHAY_DATOS: repos.txt, incluir-nube.txt y excluir-nube.txt (generados del manifiesto del autor)
-- Depende de: core/env.sh, core/shell-lib/logger.sh, core/py-common/manifiesto.py, rsync, git, python3, restic (solo nube; apagada por decisión del autor el 2026-12-07)
-- Nota: sale de meta/respaldos el 2026-12-07 para poder publicarse; los datos del autor (repos.txt, incluir-nube.txt, excluir-nube.txt y registro/) se quedan en WAQAYCHAY_DATOS, fuera de esta herramienta. La corren cuatro timers habilitados —respaldo-documents, integridad-manifiesto, integridad-git e integridad-sqlite, los tres de fijeza a diario con guarda de periodo— y dos apagadas a propósito, respaldo-nube y respaldo-nube-check (el autor no quiere copia en nube por ahora); las seis salen de systemd/*.in con «respaldar.sh instalar» y solo borra en la rotación declarada y dentro de la sede
+- Depende de: gui-comun (paquete gui_comun 4.x, solo la ventana), python3-pyside6 y qml6-module-org-kde-kirigami (solo la ventana), core/env.sh, core/shell-lib/logger.sh, core/py-common/manifiesto.py, rsync, git, python3, restic (solo nube; apagada por decisión del autor el 2026-12-07)
+- Nota: la ventana (studio/, Waqaychay Studio) lee el JSON de «respaldar.sh datos» y no reimplementa nada: el guion es la única puerta de escritura. Sale de meta/respaldos el 2026-12-07 para poder publicarse; los datos del autor (repos.txt, incluir-nube.txt, excluir-nube.txt y registro/) se quedan en WAQAYCHAY_DATOS, fuera de esta herramienta. La corren cuatro timers habilitados —respaldo-documents, integridad-manifiesto, integridad-git e integridad-sqlite, los tres de fijeza a diario con guarda de periodo— y dos apagadas a propósito, respaldo-nube y respaldo-nube-check (el autor no quiere copia en nube por ahora); las seis salen de systemd/*.in con «respaldar.sh instalar» y solo borra en la rotación declarada y dentro de la sede
 
 Comandos:
 
 ```bash
 bin/respaldar.sh verificar
+bin/respaldar.sh datos
 bin/respaldar.sh --dry-run espejo
 bin/respaldar.sh espejo
-bin/respaldar.sh manifiesto
-bin/respaldar.sh git
 bin/respaldar.sh instalar
+studio/main.py
 ```
 
 <sub>Bloque generado desde `suite.yml` por `core/suites.py generar` (2026-12-07); no se edita a mano.</sub>
@@ -60,6 +60,7 @@ las comprobaciones de integridad que demuestran que lo copiado sigue siendo lo q
 | `bin/respaldar.sh nube` | **copia 3a** cifrada con `restic` | **apagada** por decisión del autor (2026-12-07) |
 | `bin/respaldar.sh nube-check` | comprueba la copia 3a | apagada con la anterior |
 | `bin/respaldar.sh verificar` | que las seis unidades apunten a un ejecutable que existe, que su timer vaya a disparar y que ningún sello esté vencido; no escribe | a mano, y después de cualquier movimiento |
+| `bin/respaldar.sh datos` | lo mismo que `verificar`, más la papelera y los repos sin remoto, en JSON con versión; es el contrato que lee la ventana. Solo lee | la ventana, cada vez que mira |
 | `bin/respaldar.sh instalar` | renderiza `systemd/*.in` en `~/.config/systemd/user`, habilita los cuatro timers y deja apagados los de `APAGADAS` | a mano; simula sin `--aplicar` |
 | `bin/respaldar.sh desinstalar` | los detiene y los borra | a mano; simula sin `--aplicar` |
 
@@ -80,11 +81,12 @@ manifiestos 12) y **solo dentro de la sede**: `borrar_rotado()` se niega a borra
 
 | carpeta / archivo | qué es |
 |---|---|
-| `bin/respaldar.sh` | la herramienta entera: los seis subcomandos |
+| `bin/respaldar.sh` | la herramienta entera: los seis subcomandos, `verificar`, `datos`, `instalar` y `desinstalar` |
+| `studio/` | Waqaychay Studio, la ventana; lee `datos` y lanza subcomandos (`studio/README.md`) |
 | `systemd/*.in` | las plantillas de las seis unidades; la instalada es un producto y no se edita (N 7.2) |
 | `excluir-espejo.txt` | lo que el espejo no copia, genérico |
 | `suite.yml` | el contrato de suite (`core/suite.schema.yml`) |
-| `tests/` | pytest: simulación, destino de solo lectura, SSD sin montar |
+| `tests/` | simulación, destino de solo lectura, SSD sin montar, el contrato de `datos` y la ventana |
 
 ## Las unidades
 
@@ -105,6 +107,13 @@ autor del 2026-12-07: no quiere copia en la nube por ahora. El código y las uni
 es habilitar un timer, no reescribir un programa. `verificar` no las toma por fallo —están apagadas a propósito— pero
 sigue avisando de que **no hay ninguna copia fuera de casa**: las dos que hay viven en la misma habitación, y un robo,
 un incendio o un cifrado se las lleva juntas. Ese aviso es un riesgo aceptado, no un error que esconder.
+
+## La ventana
+
+**Waqaychay Studio** (`studio/main.py`) contesta de un golpe lo que antes solo se sabía leyendo registros:
+qué copia está al día, qué hizo cada timer y cuándo (**y cuántas veces systemd la saltó** sin dar fallo),
+qué hay en la papelera y cuándo rota, qué repos no tienen remoto, y que no hay copia fuera de casa. **No
+reimplementa nada**: lee `respaldar.sh datos`, de las mismas funciones que usa `verificar`. Ver `studio/`.
 
 ## Límites
 
@@ -136,4 +145,5 @@ tests/run.sh                           # pytest si lo hay, unittest si no
 bash -n bin/respaldar.sh
 systemctl --user list-timers 'respaldo-*' 'integridad-*'
 bin/respaldar.sh instalar              # simula: dice qué unidad escribiría y cuál dejaría apagada
+bin/respaldar.sh datos | python3 -m json.tool   # el contrato de la ventana: JSON válido y versionado
 ```

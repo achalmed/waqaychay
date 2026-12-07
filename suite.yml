@@ -2,23 +2,28 @@
 # Contrato: core/suite.schema.yml; core/suites.py validar lo comprueba y generar escribe los índices y README.
 id: waqaychay
 objetivo: sistema
-resumen: copia 2 en espejo diario al SSD con papelera de 30 días y, a diario con guarda de periodo, manifiesto de sumas, git fsck con bundles e integridad SQLite; instala sus propias unidades desde systemd/*.in y sella registro/*.ultimo para el doctor (P01–P06)
+resumen: copia 2 en espejo diario al SSD con papelera de 30 días y, a diario con guarda de periodo, manifiesto de sumas, git fsck con bundles e integridad SQLite; instala sus propias unidades desde systemd/*.in, sella registro/*.ultimo para el doctor (P01–P06) y da el mismo estado en JSON («datos») a su ventana, Waqaychay Studio
 escribe_en:
 - externo
 - archivos
 simula_por_defecto: false
-# Seis como mucho (RQ-COD-04); el resto los lista `respaldar.sh --help` y la tabla del README.
+# Seis como mucho (RQ-COD-04); el resto —manifiesto, git, sqlite, nube, nube-check y desinstalar— los
+# lista `respaldar.sh --help` y la tabla del README. Estos seis son los que se escriben a mano: la
+# verificación, el contrato que lee la ventana, el espejo simulado y de verdad, la instalación y la ventana.
 comandos:
 - bin/respaldar.sh verificar
+- bin/respaldar.sh datos
 - bin/respaldar.sh --dry-run espejo
 - bin/respaldar.sh espejo
-- bin/respaldar.sh manifiesto
-- bin/respaldar.sh git
 - bin/respaldar.sh instalar
+- studio/main.py
 estado: activo
-interfaz: cli
+interfaz: cli+gui
+creado: 2026-12-07
 entrada: "~/Documents, ~/Zotero, ~/Pictures, ~/Videos, ~/.dotfiles, koreader-respaldo, osint-autoauditoria, ~/Music, ~/Templates, ~/Downloads y ~/.config/systemd/user; de WAQAYCHAY_DATOS: repos.txt, incluir-nube.txt y excluir-nube.txt (generados del manifiesto del autor)"
 depende_de:
+- gui-comun (paquete gui_comun 4.x, solo la ventana)
+- python3-pyside6 y qml6-module-org-kde-kirigami (solo la ventana)
 - core/env.sh
 - core/shell-lib/logger.sh
 - core/py-common/manifiesto.py
@@ -26,5 +31,5 @@ depende_de:
 - git
 - python3
 - restic (solo nube; apagada por decisión del autor el 2026-12-07)
-pruebas: python3 -m pytest -q tests   # dry-run sin escrituras, destino de solo lectura sin sello
-nota: sale de meta/respaldos el 2026-12-07 para poder publicarse; los datos del autor (repos.txt, incluir-nube.txt, excluir-nube.txt y registro/) se quedan en WAQAYCHAY_DATOS, fuera de esta herramienta. La corren cuatro timers habilitados —respaldo-documents, integridad-manifiesto, integridad-git e integridad-sqlite, los tres de fijeza a diario con guarda de periodo— y dos apagadas a propósito, respaldo-nube y respaldo-nube-check (el autor no quiere copia en nube por ahora); las seis salen de systemd/*.in con «respaldar.sh instalar» y solo borra en la rotación declarada y dentro de la sede
+pruebas: tests/run.sh   # sintaxis del guion y del studio, el contrato de «datos» y la ventana (unittest; pytest si está)
+nota: 'la ventana (studio/, Waqaychay Studio) lee el JSON de «respaldar.sh datos» y no reimplementa nada: el guion es la única puerta de escritura. Sale de meta/respaldos el 2026-12-07 para poder publicarse; los datos del autor (repos.txt, incluir-nube.txt, excluir-nube.txt y registro/) se quedan en WAQAYCHAY_DATOS, fuera de esta herramienta. La corren cuatro timers habilitados —respaldo-documents, integridad-manifiesto, integridad-git e integridad-sqlite, los tres de fijeza a diario con guarda de periodo— y dos apagadas a propósito, respaldo-nube y respaldo-nube-check (el autor no quiere copia en nube por ahora); las seis salen de systemd/*.in con «respaldar.sh instalar» y solo borra en la rotación declarada y dentro de la sede'
