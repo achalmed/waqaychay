@@ -16,7 +16,21 @@ import unittest
 from pathlib import Path
 
 RESPALDAR = Path(__file__).resolve().parents[1] / "bin" / "respaldar.sh"
-RAIZ_REAL = RESPALDAR.parents[3]
+
+
+def _raiz_real() -> Path:
+    """La raíz del workspace: el primer ancestro que tiene `core/env.sh`.
+
+    Se busca en vez de contarse (antes: `RESPALDAR.parents[3]`), porque contar carpetas ata las pruebas a dónde viva
+    el repo: al salir de `meta/respaldos` a `waqaychay/` la cuenta cambió y las cinco pruebas se rompieron.
+    """
+    for p in RESPALDAR.parents:
+        if (p / "core" / "env.sh").is_file():
+            return p
+    raise RuntimeError(f"no se encontró core/env.sh subiendo desde {RESPALDAR}")
+
+
+RAIZ_REAL = _raiz_real()
 SUBCARPETAS = ("espejo", "papelera", "manifiestos", "git-bundles", "sqlite", "cliente", "registro")
 
 

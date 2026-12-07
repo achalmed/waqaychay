@@ -73,7 +73,7 @@ Todas por `core/env.sh` / `core/env.py`: `ARCHDISK_DIR`, `RESPALDOS_DIR`, `DOCS_
 
 ```bash
 bin/respaldar.sh --dry-run espejo      # simula: ni escribe, ni borra, ni sella
-python3 -m pytest -q tests
+tests/run.sh                           # pytest si lo hay, unittest si no
 bash -n bin/respaldar.sh
 systemctl --user list-timers 'respaldo-*' 'integridad-*'
 ```

@@ -34,6 +34,12 @@ Guía para el asistente. Rige la del raíz (`~/Documents/CLAUDE.md`); aquí solo
 
 ## Trampas
 
+- **Las pruebas no dependen de pytest**: `tests/run.sh` usa pytest si está y `unittest` si no. El 2026-12-07 una
+  migración de conda en otra sesión dejó la máquina sin pytest en ningún intérprete a media verificación. Las
+  pruebas de un respaldo no pueden depender del entorno que otro esté cambiando.
+- **Las rutas de las pruebas se buscan, no se cuentan**: `_raiz_real()` sube hasta el ancestro que tiene
+  `core/env.sh`. Contar carpetas (`parents[3]`) ataba las pruebas a dónde viviera el repo, y al salir de
+  `meta/respaldos` las cinco se rompieron.
 - Sin el SSD montado no hace nada y sale 0: `RESPALDAR_PRUEBA_MONTADO=1` es **solo** para las pruebas.
 - Las pruebas montan un `$HOME` falso; su raíz tiene que colgar de él (`$tmp/home/Documents`), porque el espejo exige
   que todo origen esté bajo `$HOME`. Y fijan `MUSIC_DIR`, `TEMPLATES_DIR` y `DESCARGAS_DIR` a mano: sin
@@ -47,7 +53,7 @@ Guía para el asistente. Rige la del raíz (`~/Documents/CLAUDE.md`); aquí solo
 
 ```bash
 bin/respaldar.sh --dry-run espejo
-python3 -m pytest -q tests
+tests/run.sh                            # pytest si lo hay, unittest si no
 bash -n bin/respaldar.sh
 systemctl --user start respaldo-documents.service && systemctl --user show respaldo-documents.service -p Result
 python3 core/suites.py validar          # desde ~/Documents
