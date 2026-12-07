@@ -460,7 +460,10 @@ verificar() {
     nombre="${u%%:*}"; aviso="$(printf '%s' "$u" | cut -d: -f2)"; vencido="$(printf '%s' "$u" | cut -d: -f3)"
     if [ ! -f "$REG/$nombre.ultimo" ]; then
       if [ "$nombre" = "nube" ] || [ "$nombre" = "nube-check" ]; then
-        log_warn "$nombre: nunca ha corrido (la copia 3a espera la cuenta del autor)"
+        # No es fallo —la copia 3a espera la cuenta del autor— pero tampoco es «todo bien»: mientras no exista, las
+        # dos copias que hay viven en la misma casa, y un robo, un incendio o un cifrado se las lleva juntas.
+        log_warn "$nombre: NUNCA ha corrido: no hay ninguna copia fuera de casa (espera ~/.config/restic/env)"
+        [ "$estado" -lt 1 ] && estado=1
       else
         log_error "$nombre: nunca ha corrido y no hay sello"; estado=2
       fi
@@ -492,8 +495,8 @@ verificar() {
   done
 
   case "$estado" in
-    0) log_ok "las seis unidades apuntan a un ejecutable que existe y ningún sello está vencido" ;;
-    1) log_warn "hay avisos: nada roto, pero algo lleva tiempo sin correr" ;;
+    0) log_ok "las seis unidades en pie, ningún sello vencido y la copia 3a al día" ;;
+    1) log_warn "nada roto, pero hay avisos arriba: léalos, porque un respaldo que avisa y nadie mira es uno que no existe" ;;
     *) log_error "HAY RESPALDOS QUE NO ESTÁN CORRIENDO" ;;
   esac
   return "$estado"
