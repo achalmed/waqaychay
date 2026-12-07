@@ -25,6 +25,12 @@ Guía para el asistente. Rige la del raíz (`~/Documents/CLAUDE.md`); aquí solo
   posible de este repo, y por eso existe `bin/respaldar.sh verificar`: comprueba que cada unidad apunta a un
   ejecutable que existe y que ningún sello está vencido, y sale 2 si algo no corre. **Córralo después de
   cualquier movimiento o renombre**, y no confíe en que alguien lea esta advertencia.
+- **Un sello viejo tiene dos causas opuestas y `verificar` las distingue.** O la tarea está rota (arregle la
+  unidad) o systemd la **saltó** por `ConditionPathIsMountPoint` porque el disco no estaba puesto (enchúfelo y
+  córrala a mano). Se ven igual en el sello, y systemd cuenta la saltada como `Result=success`, así que se mira
+  el diario. Pasó de verdad: el manifiesto mensual se saltó una vez y nadie lo supo en más de un mes. Y con
+  cadencia mensual, perder la ventana cuesta **hasta el mes siguiente**: `Persistent=true` no rescata esto,
+  porque el timer sí disparó.
 - **Solo borra en la rotación declarada y dentro de la sede.** `borrar_rotado()` se niega a borrar fuera de
   `$RESPALDOS_DIR` o fuera de una rotación nombrada. Esa guarda no se relaja ni se rodea.
 - **El espejo es la imagen fiel de `$HOME`**: cada origen va a `espejo/home/<su ruta relativa a $HOME>`, calculada,
@@ -36,7 +42,7 @@ Guía para el asistente. Rige la del raíz (`~/Documents/CLAUDE.md`); aquí solo
 
 ## Trampas
 
-- **Las pruebas no dependen de pytest**: `tests/run.sh` usa pytest si está y `unittest` si no. El 2026-12-07 una
+- **Las pruebas no dependen de pytest**: `tests/run.sh` usa pytest si está y `unittest` si no. Una
   migración de conda en otra sesión dejó la máquina sin pytest en ningún intérprete a media verificación. Las
   pruebas de un respaldo no pueden depender del entorno que otro esté cambiando.
 - **Las rutas de las pruebas se buscan, no se cuentan**: `_raiz_real()` sube hasta el ancestro que tiene

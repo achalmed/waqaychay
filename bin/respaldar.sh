@@ -424,6 +424,18 @@ UNIDADES="respaldo-documents:espejo integridad-manifiesto:manifiesto integridad-
 # Horas de (aviso, vencido) por sello; las mismas que vigila el doctor en P01–P06.
 UMBRALES="espejo:24:72 manifiesto:840:1680 git:840:1680 sqlite:192:384 nube:192:384 nube-check:840:1680"
 
+unidad_de() {   # NOMBRE de sello → nombre de la unidad que lo escribe
+  local u
+  for u in $UNIDADES; do [ "${u##*:}" = "$1" ] && { printf '%s\n' "${u%%:*}"; return 0; }; done
+  printf '%s\n' "$1"
+}
+
+diario_saltos() {   # NOMBRE EPOCH: cuántas veces systemd saltó esa unidad por condición desde ese instante
+  local u; u="$(unidad_de "$1")"
+  command -v journalctl >/dev/null 2>&1 || return 1
+  journalctl --user -u "$u.service" --since "@$2" --no-pager 2>/dev/null | grep -ci 'unmet condition' || true
+}
+
 verificar() {
   local estado=0 u nombre orden exe ahora t edad aviso vencido
   log_section "verificar"
@@ -456,12 +468,26 @@ verificar() {
     fi
     t="$(date -d "$(cat -- "$REG/$nombre.ultimo")" +%s 2>/dev/null || echo 0)"
     edad=$(( (ahora - t) / 3600 ))
-    if [ "$edad" -ge "$vencido" ]; then
-      log_error "$nombre: último sello hace ${edad} h (vencido a las ${vencido} h)"; estado=2
-    elif [ "$edad" -ge "$aviso" ]; then
-      log_warn "$nombre: último sello hace ${edad} h (aviso a las ${aviso} h)"; [ "$estado" -lt 1 ] && estado=1
-    else
+    if [ "$edad" -lt "$aviso" ]; then
       log_ok "$nombre: sello de hace ${edad} h"
+      continue
+    fi
+    # Un sello viejo tiene dos causas que piden lo contrario: la tarea está rota (hay que arreglar la unidad) o
+    # systemd la SALTÓ porque el disco no estaba puesto (hay que enchufarlo). Se ven igual en el sello y sistemd
+    # cuenta la saltada como éxito, así que se mira el diario: el 2026-12-01 el manifiesto mensual se saltó por
+    # `ConditionPathIsMountPoint` y nadie se enteró en 36 días. Y como la cadencia es mensual, perder la ventana
+    # cuesta hasta el mes siguiente, no un día.
+    porque=""
+    if saltos="$(diario_saltos "$nombre" "$t")" && [ -n "$saltos" ]; then
+      local veces; [ "$saltos" = 1 ] && veces="una vez" || veces="$saltos veces"
+      porque=" · systemd la saltó $veces desde entonces porque el disco no estaba puesto: enchúfelo y corra «respaldar.sh $nombre»"
+    elif [ "$edad" -ge "$vencido" ]; then
+      porque=" · sin rastro de que se saltara: revise la unidad con «systemctl --user status $(unidad_de "$nombre").service»"
+    fi
+    if [ "$edad" -ge "$vencido" ]; then
+      log_error "$nombre: último sello hace ${edad} h (vencido a las ${vencido} h)${porque}"; estado=2
+    else
+      log_warn "$nombre: último sello hace ${edad} h (aviso a las ${aviso} h)${porque}"; [ "$estado" -lt 1 ] && estado=1
     fi
   done
 
