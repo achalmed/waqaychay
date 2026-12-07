@@ -40,7 +40,7 @@ Suites de esta carpeta (1); índice global en `meta/INDICE_SCRIPTS.md`. Patrón:
 <!-- suites:fin -->
 
 **Waqaychay** («guardar, conservar») hace una sola cosa: que no se pierda nada. Es la herramienta de preservación del
-ecosistema, y nació el 2026-12-07 al salir de `meta/respaldos` para poder publicarse.
+ecosistema, y nació el 2026-12-07 al salir del repo de gobierno para poder publicarse.
 
 **No limpia, no libera espacio, no vigila la memoria.** Eso son otros oficios, y van en otros programas: borrar y
 guardar son criterios opuestos —uno acierta cuando quita y el otro acierta cuando no pierde— y no comparten programa.
@@ -92,7 +92,7 @@ No libera espacio ni vigila la memoria: eso son otros oficios y otros programas.
 ## Qué NO lleva este repo
 
 Los datos del autor. Las tres listas que dicen qué repos y qué carpetas se copian se generan de su manifiesto privado
-y **nombran a su cliente**, así que viven aparte, donde apunte `WAQAYCHAY_DATOS` (por defecto `meta/respaldos`):
+y **nombran a su cliente**, así que viven aparte, donde apunte `WAQAYCHAY_DATOS` (por defecto el repo de gobierno):
 `repos.txt`, `incluir-nube.txt`, `excluir-nube.txt`, `registro/` y `manifiestos/`. Esta herramienta no sabe nada de
 nadie hasta que esa variable le dice dónde mirar. Por eso puede publicarse.
 

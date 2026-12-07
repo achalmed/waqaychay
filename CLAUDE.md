@@ -56,7 +56,7 @@ Guía para el asistente. Rige la del raíz (`~/Documents/CLAUDE.md`); aquí solo
   pruebas de un respaldo no pueden depender del entorno que otro esté cambiando.
 - **Las rutas de las pruebas se buscan, no se cuentan**: `_raiz_real()` sube hasta el ancestro que tiene
   `core/env.sh`. Contar carpetas (`parents[3]`) ataba las pruebas a dónde viviera el repo, y al salir de
-  `meta/respaldos` las cinco se rompieron.
+  el repo de gobierno las cinco se rompieron.
 - Sin el SSD montado no hace nada y sale 0: `RESPALDAR_PRUEBA_MONTADO=1` es **solo** para las pruebas.
 - Las pruebas montan un `$HOME` falso; su raíz tiene que colgar de él (`$tmp/home/Documents`), porque el espejo exige
   que todo origen esté bajo `$HOME`. Y fijan `MUSIC_DIR`, `TEMPLATES_DIR` y `DESCARGAS_DIR` a mano: sin

@@ -1,9 +1,9 @@
-"""meta/respaldos/tests/test_respaldar.py — respaldar.sh: --dry-run no escribe; un destino de solo lectura sale ≠ 0 y no
+"""tests/test_respaldar.py — respaldar.sh: --dry-run no escribe; un destino de solo lectura sale ≠ 0 y no
 sella «hecho» (ola 1, M11; normativa 10.5, RQ-PRE-04).
 
 Raíz temporal con `core/env.*` y `core/shell-lib`; el «SSD» es un directorio temporal (RESPALDAR_PRUEBA_MONTADO=1).
 
-    python3 -m pytest -q meta/respaldos/tests
+    tests/run.sh
 """
 from __future__ import annotations
 
@@ -57,12 +57,12 @@ class Respaldar(unittest.TestCase):
         for f in ("env.sh", "env.py"):
             shutil.copy2(RAIZ_REAL / "core" / f, self.raiz / "core" / f)
         shutil.copytree(RAIZ_REAL / "core" / "shell-lib", self.raiz / "core" / "shell-lib")
-        (self.raiz / "meta" / "respaldos").mkdir(parents=True)
-        shutil.copy2(RESPALDAR.parents[1] / "excluir-espejo.txt", self.raiz / "meta" / "respaldos" / "excluir-espejo.txt")
         (self.raiz / "nota.md").write_text("# nota\n", encoding="utf-8")
         (self.tmp / "home").mkdir(exist_ok=True)   # ya la creó self.raiz con parents=True
         self.disco.mkdir()
-        self.sello = self.raiz / "meta" / "respaldos" / "registro" / "espejo.ultimo"
+        # Los datos de Waqaychay viven fuera de todo repo, bajo el HOME de prueba (WAQAYCHAY_DATOS, 2026-12-07).
+        self.datos = self.tmp / "home" / ".local" / "share" / "waqaychay"
+        self.sello = self.datos / "registro" / "espejo.ultimo"
 
     def limpiar(self):
         for d, dirs, _ in os.walk(self.tmp):
@@ -145,7 +145,7 @@ class Respaldar(unittest.TestCase):
         verdad (sale 2), no un detalle del armazón. Los de la nube se dejan ausentes a propósito, porque la copia 3a
         todavía no corre en la máquina del autor y eso debe quedar en aviso, no en fallo.
         """
-        reg = self.raiz / "meta" / "respaldos" / "registro"
+        reg = self.datos / "registro"
         reg.mkdir(parents=True, exist_ok=True)
         ahora = datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
         for n in ("espejo", "manifiesto", "git", "sqlite"):

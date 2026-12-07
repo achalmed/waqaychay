@@ -171,8 +171,11 @@ espejo() {
   # `systemd-user` quedaban aplanados fuera de su `.local/share` y su `.config`. Ahora restaurar es un solo mandato:
   #   rsync -a "$RESPALDOS_DIR/espejo/home/" "$HOME/"
   # Music, Templates y Descargas entraron el 2026-12-06: eran las únicas carpetas del home sin copia alguna.
+  # $DATOS entra el 2026-12-07: al salir de meta/respaldos dejó de estar dentro de ~/Documents, que sí se copia,
+  # así que el registro y los manifiestos se habrían quedado sin respaldo sin que nadie lo notara.
   for d in "$DOCS_ROOT" "$ZOTERO_DIR" "$PICTURES_DIR" "$VIDEOS_DIR" "$DOTFILES_DIR" "$KOREADER_RESPALDO_DIR" \
-           "$HUELLA_DATOS_DIR" "$MUSIC_DIR" "$TEMPLATES_DIR" "$DESCARGAS_DIR" "$SYSTEMD_USUARIO_DIR"; do
+           "$HUELLA_DATOS_DIR" "$MUSIC_DIR" "$TEMPLATES_DIR" "$DESCARGAS_DIR" "$SYSTEMD_USUARIO_DIR" \
+           "$DATOS"; do
     rel="${d#"$HOME"/}"
     # Una carpeta XDG sin configurar (`xdg-user-dir MUSIC` sin ~/.config/user-dirs.dirs) resuelve a $HOME a secas:
     # copiarla metería el home entero dentro del espejo, y hacer fallar la corrida entera por eso dejaría sin sello
@@ -225,6 +228,10 @@ toca() {   # NOMBRE HORAS: 0 si toca correr, 1 si ya se hizo dentro del periodo
 manifiesto() {
   sede || return 0
   local mes f n
+  # Las exclusiones del manifiesto tienen que ser las MISMAS que las del espejo: un manifiesto de fijeza existe para
+  # comprobar la copia, así que listar archivos que la copia nunca va a tener es un error por construcción. Hasta el
+  # 2026-12-07 podaba `./.claude` solo en la raíz y el espejo excluye `.claude/worktrees/` a cualquier profundidad:
+  # el doctor daba cientos de «archivo del manifiesto ausente en la copia» que no eran fallos de nada.
   mes="$(date +%Y-%m)"; f="$SEDE/manifiestos/$mes.sha256"
   # La guarda del manifiesto no es el reloj sino su producto: si el archivo del mes ya existe, está hecho.
   if [ "$FORZAR" = 0 ] && [ -f "$f" ]; then
@@ -233,13 +240,15 @@ manifiesto() {
   log_section "manifiesto de sumas → $f"
   if [ "$SIMULAR" = 1 ]; then
     n="$(cd "$DOCS_ROOT" && find . \( -name .git -o -name node_modules -o -name .venv -o -name __pycache__ -o -name .quarto \
-        -o -name site_libs -o -name _site -o -name _freeze -o -name .pytest_cache -o -name .ruff_cache -o -path ./.claude \) -prune \
+        -o -name site_libs -o -name _site -o -name _freeze -o -name .pytest_cache -o -name .ruff_cache -o -path ./.claude \
+        -o -path '*/.claude/worktrees' \) -prune \
         -o -type f -print | wc -l)"
     log_info "(simulación) sumaría $n archivos de $DOCS_ROOT; copia sin lo sensible en $DATOS/manifiestos/$mes.sha256"
     return 0
   fi
   ( cd "$DOCS_ROOT" && find . \( -name .git -o -name node_modules -o -name .venv -o -name __pycache__ -o -name .quarto \
-      -o -name site_libs -o -name _site -o -name _freeze -o -name .pytest_cache -o -name .ruff_cache -o -path ./.claude \) -prune \
+      -o -name site_libs -o -name _site -o -name _freeze -o -name .pytest_cache -o -name .ruff_cache -o -path ./.claude \
+        -o -path '*/.claude/worktrees' \) -prune \
       -o -type f -print0 | sort -z | lento xargs -0 -r sha256sum ) > "$f.parcial"
   mv -- "$f.parcial" "$f"
   n="$(wc -l < "$f")"
