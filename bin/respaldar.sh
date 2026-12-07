@@ -9,6 +9,7 @@
 #   sqlite      PRAGMA integrity_check/quick_check de las bases, volcado SQL de metadata.db y copia binaria (.backup) (semanal)
 #   nube        copia 3a con restic (semanal); sin ~/.config/restic/env avisa y sale 0: espera la cuenta del autor
 #   nube-check  restic check (mensual) y forget --prune (trimestral)
+#   verificar   que las seis unidades apuntan a un ejecutable que existe y que ningún sello está vencido; no escribe
 #   --dry-run   simula: no escribe, no borra, no sella; dice qué haría
 # Salida: 0 bien · 1 uso o entorno · 2 la copia o la verificación falló (rsync, sumas, fsck, PRAGMA).
 # Fundamento: preservacion.md §4.1–4.4, §5 (rotación), §7 (lo sensible); normativa 10.1–10.12; NDSA (10493, 10494).
@@ -411,13 +412,74 @@ sello_sin_sede() {   # la nube no necesita el SSD: sella en meta y, si está mon
 }
 
 # ── principal ─────────────────────────────────────────────────────────────────────────────────────────────────────
+# ── verificar: que el respaldo no falle en silencio ───────────────────────────────────────────────────────────────
+# El peor fallo de esta herramienta no es que una corrida dé error: es que deje de correr y nadie se entere. Pasa si
+# una unidad apunta a un ejecutable que ya no existe (un renombre, una carpeta movida): systemd falla, el sello deja
+# de actualizarse, y el disco parece respaldado durante semanas. `core/renombrar.py`, además, reescribe los textos
+# pero NO los nombres de archivo, así que ese escenario es verosímil. Esto lo detecta en un segundo, y no depende de
+# que nadie haya leído una advertencia. No escribe nada. Sale 2 si falta un ejecutable, 1 si solo hay sellos
+# vencidos, 0 si todo está en pie.
+UNIDADES="respaldo-documents:espejo integridad-manifiesto:manifiesto integridad-git:git
+          integridad-sqlite:sqlite respaldo-nube:nube respaldo-nube-check:nube-check"
+# Horas de (aviso, vencido) por sello; las mismas que vigila el doctor en P01–P06.
+UMBRALES="espejo:24:72 manifiesto:840:1680 git:840:1680 sqlite:192:384 nube:192:384 nube-check:840:1680"
+
+verificar() {
+  local estado=0 u nombre orden exe ahora t edad aviso vencido
+  log_section "verificar"
+  ahora="$(date +%s)"
+
+  for u in $UNIDADES; do
+    nombre="${u%%:*}"; orden="${u##*:}"
+    local unidad="$SYSTEMD_USUARIO_DIR/$nombre.service"
+    if [ ! -f "$unidad" ]; then log_warn "$nombre: no hay unidad instalada"; [ "$estado" -lt 1 ] && estado=1; continue; fi
+    exe="$(sed -n 's/^ExecStart=\([^ ]*\).*/\1/p' "$unidad" | head -1)"
+    exe="${exe//%h/$HOME}"
+    if [ -z "$exe" ]; then log_error "$nombre: la unidad no declara ExecStart"; estado=2; continue; fi
+    if [ ! -x "$exe" ]; then
+      log_error "$nombre: ExecStart apunta a un ejecutable que no existe o no se puede ejecutar: $exe"
+      log_error "  → el respaldo «$orden» NO está corriendo, y no avisa. Corrija la unidad y pruebe con: systemctl --user start $nombre.service"
+      estado=2; continue
+    fi
+    log_ok "$nombre → $exe"
+  done
+
+  for u in $UMBRALES; do
+    nombre="${u%%:*}"; aviso="$(printf '%s' "$u" | cut -d: -f2)"; vencido="$(printf '%s' "$u" | cut -d: -f3)"
+    if [ ! -f "$REG/$nombre.ultimo" ]; then
+      if [ "$nombre" = "nube" ] || [ "$nombre" = "nube-check" ]; then
+        log_warn "$nombre: nunca ha corrido (la copia 3a espera la cuenta del autor)"
+      else
+        log_error "$nombre: nunca ha corrido y no hay sello"; estado=2
+      fi
+      continue
+    fi
+    t="$(date -d "$(cat -- "$REG/$nombre.ultimo")" +%s 2>/dev/null || echo 0)"
+    edad=$(( (ahora - t) / 3600 ))
+    if [ "$edad" -ge "$vencido" ]; then
+      log_error "$nombre: último sello hace ${edad} h (vencido a las ${vencido} h)"; estado=2
+    elif [ "$edad" -ge "$aviso" ]; then
+      log_warn "$nombre: último sello hace ${edad} h (aviso a las ${aviso} h)"; [ "$estado" -lt 1 ] && estado=1
+    else
+      log_ok "$nombre: sello de hace ${edad} h"
+    fi
+  done
+
+  case "$estado" in
+    0) log_ok "las seis unidades apuntan a un ejecutable que existe y ningún sello está vencido" ;;
+    1) log_warn "hay avisos: nada roto, pero algo lleva tiempo sin correr" ;;
+    *) log_error "HAY RESPALDOS QUE NO ESTÁN CORRIENDO" ;;
+  esac
+  return "$estado"
+}
+
 main() {
   local cmd=""
   while [ $# -gt 0 ]; do
     case "$1" in
       --dry-run|--simular) SIMULAR=1 ;;
       -h|--help) uso; exit 0 ;;
-      espejo|manifiesto|git|sqlite|nube|nube-check) [ -z "$cmd" ] || { uso >&2; exit 1; }; cmd="$1" ;;
+      espejo|manifiesto|git|sqlite|nube|nube-check|verificar) [ -z "$cmd" ] || { uso >&2; exit 1; }; cmd="$1" ;;
       *) log_error "argumento desconocido: $1"; uso >&2; exit 1 ;;
     esac
     shift
@@ -426,6 +488,7 @@ main() {
   INICIO=$SECONDS; INICIO_EPOCH="$(date +%s)"
   [ "$SIMULAR" = 1 ] && log_info "simulación: nada se escribe, nada se borra, nada se sella"
   case "$cmd" in
+    verificar) verificar ;;
     espejo) espejo ;;
     manifiesto) manifiesto ;;
     git) git_ ;;

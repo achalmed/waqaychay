@@ -11,6 +11,7 @@ import os
 import shutil
 import stat
 import subprocess
+from datetime import datetime, timezone
 import tempfile
 import unittest
 from pathlib import Path
@@ -69,7 +70,7 @@ class Respaldar(unittest.TestCase):
                 os.chmod(Path(d) / n, stat.S_IRWXU)
         shutil.rmtree(self.tmp, ignore_errors=True)
 
-    def correr(self, *args: str, montado: bool = True) -> subprocess.CompletedProcess:
+    def correr(self, *args: str, montado: bool = True, extra: dict | None = None) -> subprocess.CompletedProcess:
         casa = self.tmp / "home"
         env = {"PATH": os.environ.get("PATH", "/usr/bin:/bin"), "HOME": str(casa),
                "DOCS_ROOT": str(self.raiz), "ARCHDISK_DIR": str(self.disco), "LANG": "C.UTF-8", "NO_COLOR": "1",
@@ -78,6 +79,7 @@ class Respaldar(unittest.TestCase):
                "MUSIC_DIR": str(casa / "Music"), "TEMPLATES_DIR": str(casa / "Templates"),
                "DESCARGAS_DIR": str(casa / "Downloads"),
                "RESPALDAR_PRUEBA_MONTADO": "1" if montado else "0"}
+        env.update(extra or {})
         return subprocess.run(["bash", str(RESPALDAR), *args], capture_output=True, text=True, env=env, timeout=120)
 
     def test_dry_run_no_escribe_nada(self):
@@ -112,6 +114,46 @@ class Respaldar(unittest.TestCase):
     def test_argumento_desconocido_sale_1(self):
         self.assertEqual(self.correr("--no-existe").returncode, 1)
 
+    # --- verificar: el fallo que no se ve ---------------------------------------------------------------------
+    def _unidades(self, exe: str) -> Path:
+        """Seis unidades de mentira cuyo ExecStart apunta a `exe`."""
+        d = self.tmp / "systemd"
+        d.mkdir(exist_ok=True)
+        for n, orden in (("respaldo-documents", "espejo"), ("integridad-manifiesto", "manifiesto"),
+                         ("integridad-git", "git"), ("integridad-sqlite", "sqlite"),
+                         ("respaldo-nube", "nube"), ("respaldo-nube-check", "nube-check")):
+            (d / f"{n}.service").write_text(
+                f"[Service]\nType=oneshot\nExecStart={exe} {orden}\n", encoding="utf-8")
+        return d
+
+    def test_verificar_caza_la_unidad_que_apunta_a_un_ejecutable_inexistente(self):
+        """El peor fallo de esta herramienta es dejar de correr sin avisar: `verificar` lo caza y sale 2.
+
+        Es el escenario de un renombre descuidado: `core/renombrar.py` reescribe los textos pero no los nombres de
+        archivo, así que las unidades pueden quedar apuntando a un ejecutable que ya no existe. systemd falla, el
+        sello deja de actualizarse, y el disco parece respaldado durante semanas.
+        """
+        d = self._unidades(str(self.tmp / "no-existe" / "respaldar.sh"))
+        r = self.correr("verificar", extra={"SYSTEMD_USUARIO_DIR": str(d)})
+        self.assertEqual(r.returncode, 2, r.stdout + r.stderr)
+        self.assertIn("NO está corriendo", r.stdout + r.stderr)
+
+    def test_verificar_pasa_con_las_unidades_en_pie_y_los_sellos_frescos(self):
+        """Máquina sana: las seis unidades apuntan al ejecutable real y los sellos son de ahora. Sale 0 o 1.
+
+        Los sellos hay que ponerlos: en un árbol recién creado no hay ninguno, y «nunca ha corrido» es un fallo de
+        verdad (sale 2), no un detalle del armazón. Los de la nube se dejan ausentes a propósito, porque la copia 3a
+        todavía no corre en la máquina del autor y eso debe quedar en aviso, no en fallo.
+        """
+        reg = self.raiz / "meta" / "respaldos" / "registro"
+        reg.mkdir(parents=True, exist_ok=True)
+        ahora = datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
+        for n in ("espejo", "manifiesto", "git", "sqlite"):
+            (reg / f"{n}.ultimo").write_text(ahora + "\n", encoding="utf-8")
+        d = self._unidades(str(RESPALDAR))
+        r = self.correr("verificar", extra={"SYSTEMD_USUARIO_DIR": str(d)})
+        self.assertIn(r.returncode, (0, 1), r.stdout + r.stderr)
+        self.assertNotIn("NO está corriendo", r.stdout + r.stderr)
 
 if __name__ == "__main__":
     unittest.main()

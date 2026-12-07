@@ -22,7 +22,9 @@ Guía para el asistente. Rige la del raíz (`~/Documents/CLAUDE.md`); aquí solo
   `~/.config/systemd/user/*.service` con `%h`. Un cambio en la CLI o en el nombre del archivo se prueba con
   `--dry-run` y corriendo el servicio de verdad (`systemctl --user start respaldo-documents.service`, que debe salir
   0 y sellar) **antes** de confirmarlo. Un respaldo que deja de correr sin que nadie se entere es el peor fallo
-  posible de este repo.
+  posible de este repo, y por eso existe `bin/respaldar.sh verificar`: comprueba que cada unidad apunta a un
+  ejecutable que existe y que ningún sello está vencido, y sale 2 si algo no corre. **Córralo después de
+  cualquier movimiento o renombre**, y no confíe en que alguien lea esta advertencia.
 - **Solo borra en la rotación declarada y dentro de la sede.** `borrar_rotado()` se niega a borrar fuera de
   `$RESPALDOS_DIR` o fuera de una rotación nombrada. Esa guarda no se relaja ni se rodea.
 - **El espejo es la imagen fiel de `$HOME`**: cada origen va a `espejo/home/<su ruta relativa a $HOME>`, calculada,
@@ -52,6 +54,7 @@ Guía para el asistente. Rige la del raíz (`~/Documents/CLAUDE.md`); aquí solo
 ## Verificar
 
 ```bash
+bin/respaldar.sh verificar              # sale 2 si alguna unidad apunta a un ejecutable que no existe
 bin/respaldar.sh --dry-run espejo
 tests/run.sh                            # pytest si lo hay, unittest si no
 bash -n bin/respaldar.sh

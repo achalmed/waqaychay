@@ -8,6 +8,7 @@ escribe_en:
 - archivos
 simula_por_defecto: false
 comandos:
+- bin/respaldar.sh verificar
 - bin/respaldar.sh --dry-run espejo
 - bin/respaldar.sh espejo
 - bin/respaldar.sh manifiesto

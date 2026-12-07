@@ -4,6 +4,41 @@ estado: activo
 ---
 # waqaychay/ — Waqaychay, la copia y la integridad del ecosistema
 
+<!-- suite:inicio -->
+**Suite `waqaychay`** · objetivo *sistema* · estado *activo* · - · interfaz cli
+
+copia 2 en espejo diario al SSD con papelera de 30 días, manifiesto mensual de sumas, git fsck y bundles, integridad SQLite y copia 3 con restic; sella registro/*.ultimo para el doctor (P01–P06)
+
+- Escribe en: externo, archivos · simula por defecto: no
+- Entrada: ~/Documents, ~/Zotero, ~/Pictures, ~/Videos, ~/.dotfiles, koreader-respaldo, osint-autoauditoria, ~/Music, ~/Templates, ~/Downloads y ~/.config/systemd/user; de WAQAYCHAY_DATOS: repos.txt, incluir-nube.txt y excluir-nube.txt (generados del manifiesto del autor)
+- Depende de: core/env.sh, core/shell-lib/logger.sh, core/py-common/manifiesto.py, rsync, git, python3, restic (solo nube; la copia 3 espera la cuenta del autor)
+- Nota: sale de meta/respaldos el 2026-12-07 para poder publicarse; los datos del autor (repos.txt, incluir-nube.txt, excluir-nube.txt y registro/) se quedan en WAQAYCHAY_DATOS, fuera de esta herramienta. La corren los timers respaldo-documents, integridad-manifiesto, integridad-git, integridad-sqlite, respaldo-nube y respaldo-nube-check; solo borra en la rotación declarada y dentro de la sede
+
+Comandos:
+
+```bash
+bin/respaldar.sh verificar
+bin/respaldar.sh --dry-run espejo
+bin/respaldar.sh espejo
+bin/respaldar.sh manifiesto
+bin/respaldar.sh git
+bin/respaldar.sh sqlite
+bin/respaldar.sh nube
+```
+
+<sub>Bloque generado desde `suite.yml` por `core/suites.py generar` (2026-12-07); no se edita a mano.</sub>
+<!-- suite:fin -->
+
+<!-- suites:inicio -->
+Suites de esta carpeta (1); índice global en `meta/INDICE_SCRIPTS.md`. Patrón: M main · C config · L lib.
+
+| Suite | Carpeta | Objetivo | Escribe en | Simula | Timer | Estado | Patrón |
+|---|---|---|---|---|---|---|---|
+| `waqaychay` | [waqaychay](./) | sistema | externo, archivos | no |  | activo | `···` |
+
+<sub>Bloque generado desde los `suite.yml` por `core/suites.py generar` (2026-12-07); no se edita a mano.</sub>
+<!-- suites:fin -->
+
 **Waqaychay** («guardar, conservar») hace una sola cosa: que no se pierda nada. Es la herramienta de preservación del
 ecosistema, y nació el 2026-12-07 al salir de `meta/respaldos` para poder publicarse.
 
@@ -25,6 +60,7 @@ las comprobaciones de integridad que demuestran que lo copiado sigue siendo lo q
 | `bin/respaldar.sh sqlite` | `integrity_check`, volcado SQL y copia binaria de las bases | semanal |
 | `bin/respaldar.sh nube` | **copia 3a** cifrada con `restic` | semanal |
 | `bin/respaldar.sh nube-check` | comprueba la copia 3a | mensual |
+| `bin/respaldar.sh verificar` | que las seis unidades apunten a un ejecutable que existe y que ningún sello esté vencido; no escribe | a mano, y después de cualquier movimiento |
 
 Cada corrida deja un sello ISO 8601 en `registro/<orden>.ultimo`, que el doctor lee **aunque el SSD no esté montado**.
 Con `--dry-run` simula: no escribe, no borra y no sella.
@@ -72,6 +108,7 @@ Todas por `core/env.sh` / `core/env.py`: `ARCHDISK_DIR`, `RESPALDOS_DIR`, `DOCS_
 ## Verificar
 
 ```bash
+bin/respaldar.sh verificar             # ¿sigue corriendo el respaldo? sale 2 si alguna unidad está rota
 bin/respaldar.sh --dry-run espejo      # simula: ni escribe, ni borra, ni sella
 tests/run.sh                           # pytest si lo hay, unittest si no
 bash -n bin/respaldar.sh
