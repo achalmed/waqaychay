@@ -155,5 +155,70 @@ class Respaldar(unittest.TestCase):
         self.assertIn(r.returncode, (0, 1), r.stdout + r.stderr)
         self.assertNotIn("NO está corriendo", r.stdout + r.stderr)
 
+
+class Unidades(unittest.TestCase):
+    # Toma prestados los ayudantes de Respaldar sin heredar sus pruebas: heredar la clase entera las volvía a correr
+    # (7 duplicadas de 18), y una prueba que corre dos veces no prueba el doble, solo tarda el doble.
+    setUp = Respaldar.setUp
+    limpiar = Respaldar.limpiar
+    correr = Respaldar.correr
+
+    """`instalar`: simula sin --aplicar, y lo que renderiza no lleva la carpeta de inicio literal (N 5.1).
+
+    Hasta el 2026-12-07 las seis unidades vivían solo como archivos sueltos en ~/.config/systemd/user, fuera de todo
+    repo. Ahora salen de systemd/*.in, así que lo que hay que probar es el render: que no se cuele una ruta literal
+    (la unidad no sería reponible en otra máquina) y que las tres de fijeza queden a diario, porque espaciarlas es lo
+    que causó el hueco de 859 horas del 2026-12-01.
+    """
+
+    FIJEZA = ("integridad-manifiesto", "integridad-git", "integridad-sqlite")
+    NUBE = ("respaldo-nube", "respaldo-nube-check")
+
+    def test_instalar_simula_por_defecto(self):
+        destino = self.tmp / "home" / ".config" / "systemd" / "user"
+        r = self.correr("instalar", extra={"SYSTEMD_USUARIO_DIR": str(destino)})
+        self.assertEqual(r.returncode, 0, r.stdout + r.stderr)
+        self.assertIn("simulación", r.stdout + r.stderr)
+        self.assertFalse(destino.exists(), "instalar sin --aplicar no debe escribir nada")
+
+    def test_render_sin_ruta_literal_y_fijeza_a_diario(self):
+        destino = self.tmp / "home" / ".config" / "systemd" / "user" / "aparte"
+        casa = str(self.tmp / "home")
+        r = self.correr("instalar", "--aplicar", extra={"SYSTEMD_USUARIO_DIR": str(destino)})
+        self.assertEqual(r.returncode, 0, r.stdout + r.stderr)
+        escritos = sorted(f.name for f in destino.iterdir())
+        self.assertEqual(len(escritos), 12, escritos)
+        # Rendir no es mandar: con un destino que no es el real, systemd no se toca.
+        self.assertIn("no toco systemd", r.stdout + r.stderr)
+        for f in destino.iterdir():
+            texto = f.read_text(encoding="utf-8")
+            self.assertNotIn(casa, texto, f"{f.name} lleva la carpeta de inicio literal")
+            self.assertNotIn("@", texto.replace("@WAQAYCHAY@", ""), f"{f.name} dejó un token sin resolver")
+        for n in self.FIJEZA:
+            cal = [l for l in (destino / f"{n}.timer").read_text(encoding="utf-8").splitlines()
+                   if l.startswith("OnCalendar=")]
+            self.assertEqual(cal, ["OnCalendar=*-*-* 06:00:00"], f"{n}: la fijeza tiene que dispararse a diario")
+
+    def test_las_apagadas_no_se_habilitan(self):
+        destino = self.tmp / "home" / ".config" / "systemd" / "user" / "aparte"
+        r = self.correr("instalar", extra={"SYSTEMD_USUARIO_DIR": str(destino)})
+        salida = r.stdout + r.stderr
+        for n in self.NUBE:
+            self.assertIn(f"{n}.timer", salida)
+        habilitaria = [l for l in salida.splitlines() if "habilitaría" in l]
+        self.assertTrue(habilitaria, salida)
+        for n in self.NUBE:
+            self.assertNotIn(n, habilitaria[0], f"{n} no debe habilitarse: está en APAGADAS")
+
+    def test_apagadas_vacia_las_habilita_todas(self):
+        """APAGADAS es una decisión parametrizable, no una lista grabada en el código."""
+        destino = self.tmp / "home" / ".config" / "systemd" / "user" / "aparte"
+        r = self.correr("instalar", extra={"SYSTEMD_USUARIO_DIR": str(destino), "APAGADAS": ""})
+        habilitaria = [l for l in (r.stdout + r.stderr).splitlines() if "habilitaría" in l]
+        self.assertTrue(habilitaria, r.stdout + r.stderr)
+        for n in self.NUBE:
+            self.assertIn(n, habilitaria[0])
+
+
 if __name__ == "__main__":
     unittest.main()

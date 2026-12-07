@@ -7,12 +7,12 @@ estado: activo
 <!-- suite:inicio -->
 **Suite `waqaychay`** · objetivo *sistema* · estado *activo* · - · interfaz cli
 
-copia 2 en espejo diario al SSD con papelera de 30 días, manifiesto mensual de sumas, git fsck y bundles, integridad SQLite y copia 3 con restic; sella registro/*.ultimo para el doctor (P01–P06)
+copia 2 en espejo diario al SSD con papelera de 30 días y, a diario con guarda de periodo, manifiesto de sumas, git fsck con bundles e integridad SQLite; instala sus propias unidades desde systemd/*.in y sella registro/*.ultimo para el doctor (P01–P06)
 
 - Escribe en: externo, archivos · simula por defecto: no
 - Entrada: ~/Documents, ~/Zotero, ~/Pictures, ~/Videos, ~/.dotfiles, koreader-respaldo, osint-autoauditoria, ~/Music, ~/Templates, ~/Downloads y ~/.config/systemd/user; de WAQAYCHAY_DATOS: repos.txt, incluir-nube.txt y excluir-nube.txt (generados del manifiesto del autor)
-- Depende de: core/env.sh, core/shell-lib/logger.sh, core/py-common/manifiesto.py, rsync, git, python3, restic (solo nube; la copia 3 espera la cuenta del autor)
-- Nota: sale de meta/respaldos el 2026-12-07 para poder publicarse; los datos del autor (repos.txt, incluir-nube.txt, excluir-nube.txt y registro/) se quedan en WAQAYCHAY_DATOS, fuera de esta herramienta. La corren los timers respaldo-documents, integridad-manifiesto, integridad-git, integridad-sqlite, respaldo-nube y respaldo-nube-check; solo borra en la rotación declarada y dentro de la sede
+- Depende de: core/env.sh, core/shell-lib/logger.sh, core/py-common/manifiesto.py, rsync, git, python3, restic (solo nube; apagada por decisión del autor el 2026-12-07)
+- Nota: sale de meta/respaldos el 2026-12-07 para poder publicarse; los datos del autor (repos.txt, incluir-nube.txt, excluir-nube.txt y registro/) se quedan en WAQAYCHAY_DATOS, fuera de esta herramienta. La corren cuatro timers habilitados —respaldo-documents, integridad-manifiesto, integridad-git e integridad-sqlite, los tres de fijeza a diario con guarda de periodo— y dos apagadas a propósito, respaldo-nube y respaldo-nube-check (el autor no quiere copia en nube por ahora); las seis salen de systemd/*.in con «respaldar.sh instalar» y solo borra en la rotación declarada y dentro de la sede
 
 Comandos:
 
@@ -22,8 +22,7 @@ bin/respaldar.sh --dry-run espejo
 bin/respaldar.sh espejo
 bin/respaldar.sh manifiesto
 bin/respaldar.sh git
-bin/respaldar.sh sqlite
-bin/respaldar.sh nube
+bin/respaldar.sh instalar
 ```
 
 <sub>Bloque generado desde `suite.yml` por `core/suites.py generar` (2026-12-07); no se edita a mano.</sub>
@@ -55,12 +54,14 @@ las comprobaciones de integridad que demuestran que lo copiado sigue siendo lo q
 | orden | qué hace | cadencia |
 |---|---|---|
 | `bin/respaldar.sh espejo` | **copia 2**: `rsync -a --delete` de `$HOME` al SSD, con papelera de 30 días y verificación por SHA-256 de una muestra de lo transferido | diaria 05:00 |
-| `bin/respaldar.sh manifiesto` | sumas SHA-256 del origen → `manifiestos/<AAAA-MM>.sha256` | mensual |
-| `bin/respaldar.sh git` | `git fsck` de los repos y bundle de los que no tienen remoto | semanal |
-| `bin/respaldar.sh sqlite` | `integrity_check`, volcado SQL y copia binaria de las bases | semanal |
-| `bin/respaldar.sh nube` | **copia 3a** cifrada con `restic` | semanal |
-| `bin/respaldar.sh nube-check` | comprueba la copia 3a | mensual |
-| `bin/respaldar.sh verificar` | que las seis unidades apunten a un ejecutable que existe y que ningún sello esté vencido; no escribe | a mano, y después de cualquier movimiento |
+| `bin/respaldar.sh manifiesto` | sumas SHA-256 del origen → `manifiestos/<AAAA-MM>.sha256` | se intenta a diario; uno al mes |
+| `bin/respaldar.sh git` | `git fsck` de los repos y bundle de los que no tienen remoto | se intenta a diario; cada 144 h |
+| `bin/respaldar.sh sqlite` | `integrity_check`, volcado SQL y copia binaria de las bases | se intenta a diario; cada 144 h |
+| `bin/respaldar.sh nube` | **copia 3a** cifrada con `restic` | **apagada** por decisión del autor (2026-12-07) |
+| `bin/respaldar.sh nube-check` | comprueba la copia 3a | apagada con la anterior |
+| `bin/respaldar.sh verificar` | que las seis unidades apunten a un ejecutable que existe, que su timer vaya a disparar y que ningún sello esté vencido; no escribe | a mano, y después de cualquier movimiento |
+| `bin/respaldar.sh instalar` | renderiza `systemd/*.in` en `~/.config/systemd/user`, habilita los cuatro timers y deja apagados los de `APAGADAS` | a mano; simula sin `--aplicar` |
+| `bin/respaldar.sh desinstalar` | los detiene y los borra | a mano; simula sin `--aplicar` |
 
 Cada corrida deja un sello ISO 8601 en `registro/<orden>.ultimo`, que el doctor lee **aunque el SSD no esté montado**.
 Con `--dry-run` simula: no escribe, no borra y no sella.
@@ -80,9 +81,30 @@ manifiestos 12) y **solo dentro de la sede**: `borrar_rotado()` se niega a borra
 | carpeta / archivo | qué es |
 |---|---|
 | `bin/respaldar.sh` | la herramienta entera: los seis subcomandos |
+| `systemd/*.in` | las plantillas de las seis unidades; la instalada es un producto y no se edita (N 7.2) |
 | `excluir-espejo.txt` | lo que el espejo no copia, genérico |
 | `suite.yml` | el contrato de suite (`core/suite.schema.yml`) |
 | `tests/` | pytest: simulación, destino de solo lectura, SSD sin montar |
+
+## Las unidades
+
+Las seis unidades viven aquí como plantillas, `systemd/<nombre>.{service,timer}.in`, y se ponen con
+`bin/respaldar.sh instalar --aplicar`. **La unidad instalada es un producto**: no se edita a mano, se corrige la
+plantilla y se vuelve a instalar. Hasta el 2026-12-07 existían solo como archivos sueltos en
+`~/.config/systemd/user`, fuera de todo repo: el programa que hace las copias era el único sin copia de sí mismo.
+
+Las tres de fijeza —manifiesto, git y sqlite— **disparan a diario y la guarda de periodo decide si toca**. No es que
+hagan el trabajo cada día: el manifiesto no se repite si el del mes ya existe, y git y sqlite se saltan si corrieron
+hace menos de 144 h. Lo que cambia es el número de oportunidades de encontrar el SSD enchufado. Antes disparaban un
+minuto al mes o a la semana, y el 2026-12-01 el manifiesto se saltó porque el disco no estaba puesto a las 06:57:
+systemd lo contó como éxito y la siguiente oportunidad era el 1 de enero. **859 horas sin poder detectar corrupción,
+sin un solo aviso.** `Persistent=true` no rescata eso, porque el timer sí disparó; lo que falló fue la condición.
+
+`APAGADAS` nombra las unidades que se instalan pero **no** se habilitan. Hoy son las dos de la nube, por decisión del
+autor del 2026-12-07: no quiere copia en la nube por ahora. El código y las unidades se quedan enteros, así que volver
+es habilitar un timer, no reescribir un programa. `verificar` no las toma por fallo —están apagadas a propósito— pero
+sigue avisando de que **no hay ninguna copia fuera de casa**: las dos que hay viven en la misma habitación, y un robo,
+un incendio o un cifrado se las lleva juntas. Ese aviso es un riesgo aceptado, no un error que esconder.
 
 ## Límites
 
@@ -113,4 +135,5 @@ bin/respaldar.sh --dry-run espejo      # simula: ni escribe, ni borra, ni sella
 tests/run.sh                           # pytest si lo hay, unittest si no
 bash -n bin/respaldar.sh
 systemctl --user list-timers 'respaldo-*' 'integridad-*'
+bin/respaldar.sh instalar              # simula: dice qué unidad escribiría y cuál dejaría apagada
 ```

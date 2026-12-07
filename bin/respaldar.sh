@@ -1,24 +1,32 @@
 #!/usr/bin/env bash
 # waqaychay/bin/respaldar.sh — copia e integridad del ecosistema en la sede única $RESPALDOS_DIR (preservacion.md §4)
+# La identidad va en la línea 1 tras el shebang (N 1.1, RQ-IDN-01) y las banderas justo después, antes de la ayuda:
+# así el bloque de ayuda puede crecer sin empujar el `set` fuera de las 20 primeras líneas que pide la N 5.12.
+set -euo pipefail
+umask 077
 #
-# Uso: respaldar.sh [--dry-run] <espejo|manifiesto|git|sqlite|nube|nube-check>
+# Uso: respaldar.sh [--dry-run] <espejo|manifiesto|git|sqlite|nube|nube-check|verificar|instalar|desinstalar>
 #   espejo      copia 2: rsync -a --delete al SSD, con papelera de 30 días; ~/Documents, ~/Zotero y el home útil (diario 05:00)
 #               (el home útil incluye HUELLA_DATOS_DIR, los datos sensibles de Huella Studio: solo al SSD, nunca a la nube)
-#   manifiesto  sumas sha256 de ~/Documents en $RESPALDOS_DIR/manifiestos/<AAAA-MM>.sha256 (mensual, día 1)
-#   git         git fsck de los repos de repos.txt y bundle de los que no tienen remoto (mensual, día 2)
-#   sqlite      PRAGMA integrity_check/quick_check de las bases, volcado SQL de metadata.db y copia binaria (.backup) (semanal)
-#   nube        copia 3a con restic (semanal); sin ~/.config/restic/env avisa y sale 0: espera la cuenta del autor
-#   nube-check  restic check (mensual) y forget --prune (trimestral)
+#   manifiesto  sumas sha256 de ~/Documents en $RESPALDOS_DIR/manifiestos/<AAAA-MM>.sha256 (uno al mes; se
+#               intenta a diario y la guarda decide: el del mes ya hecho no se repite)
+#   git         git fsck de los repos de repos.txt y bundle de los que no tienen remoto (se intenta a diario;
+#               la guarda de 144 h decide)
+#   sqlite      PRAGMA integrity_check/quick_check de las bases, volcado SQL de metadata.db y copia binaria
+#               (.backup); se intenta a diario y la guarda de 144 h decide
+#   nube        copia 3a con restic; APAGADA por decisión del autor el 2026-12-07 (el código y la unidad quedan)
+#   nube-check  restic check y forget --prune de la copia 3a; apagada con la anterior
 #   verificar   ejecutable, timer y sello de las seis unidades; no escribe. Sale 2 si algo no va a correr
+#   instalar    pone las unidades desde systemd/*.in (simula sin --aplicar); no habilita las de APAGADAS
+#   desinstalar las detiene y las borra (simula sin --aplicar)
 #   --forzar    corre aunque la guarda de periodo diga que ya se hizo (manifiesto, git, sqlite)
+#   --aplicar   con instalar o desinstalar: hacerlo de verdad (sin él, simulan)
 #   --dry-run   simula: no escribe, no borra, no sella; dice qué haría
 # Salida: 0 bien · 1 uso o entorno · 2 la copia o la verificación falló (rsync, sumas, fsck, PRAGMA).
 # Fundamento: preservacion.md §4.1–4.4, §5 (rotación), §7 (lo sensible); normativa 10.1–10.12; NDSA (10493, 10494).
 # Reglas: carga core/env.sh (sin rutas literales); nada se borra fuera de la rotación declarada y solo dentro de la sede
 #   (papelera > 30 días, volcados n = 8, bundles n = 2 por repo, manifiestos 12 en el SSD); lo sensible va al espejo
 #   (el SSD es del autor) y nunca a la nube; los nombres de lo sensible solo se escriben en el SSD (plan de conversión C6).
-set -euo pipefail
-umask 077
 
 # ── raíz y entorno ────────────────────────────────────────────────────────────────────────────────────────────────
 _d="$(cd "$(dirname "$(readlink -f "${BASH_SOURCE[0]}")")" && pwd)"
@@ -55,9 +63,28 @@ MANIFIESTOS_N=12
 MUESTRA_VERIFICAR=200
 SIMULAR=0
 FORZAR=0
+APLICAR=0
+
+# ── las unidades: calendario y cuáles se habilitan ────────────────────────────────────────────────────────────────
+# Los tres de fijeza corren A DIARIO y la guarda de periodo decide si toca (manifiesto: una vez al mes; git y
+# sqlite: cada 144 h). Antes disparaban un minuto al mes o a la semana, y el 2026-12-01 el manifiesto se saltó
+# porque el SSD no estaba puesto a esa hora: la siguiente oportunidad era el 1 de enero. 859 horas sin detectar
+# corrupción, y el sistema contándolo como éxito. Correr a diario no multiplica el trabajo —la guarda lo impide—,
+# multiplica las oportunidades de encontrar el disco enchufado.
+SYSTEMD_UNIDADES_DIR="$SYSTEMD_USUARIO_DIR"
+CAL_ESPEJO="${CAL_ESPEJO:-*-*-* 05:00:00}"
+CAL_INTEGRIDAD="${CAL_INTEGRIDAD:-*-*-* 06:00:00}"
+CAL_NUBE="${CAL_NUBE:-Sun *-*-* 06:00:00}"
+CAL_NUBE_CHECK="${CAL_NUBE_CHECK:-*-*-03 06:00:00}"
+RETRASO_AZAR="${RETRASO_AZAR:-10min}"
+# Se instalan pero NO se habilitan: el autor decidió el 2026-12-07 no querer copia en nube por ahora. El código
+# se queda entero y la unidad puesta, para que volver sea habilitar un timer y no reescribir un programa.
+APAGADAS="${APAGADAS-respaldo-nube respaldo-nube-check}"
 LOG_FORMATO="${LOG_FORMATO:-largo}"
 
-uso() { sed -n '3,12p' "${BASH_SOURCE[0]}" | sed 's/^# \{0,1\}//'; }
+# La ayuda es el bloque de la cabecera, de «Uso:» a la última bandera: se busca por sus marcas, no por número
+# de línea, para que insertar un comentario arriba no la recorte en silencio.
+uso() { sed -n '/^# Uso:/,/^#   --dry-run/p' "${BASH_SOURCE[0]}" | sed 's/^# \{0,1\}//'; }
 
 # ── utilidades ────────────────────────────────────────────────────────────────────────────────────────────────────
 lento() { nice -n 15 ionice -c3 "$@"; }                      # rsync y sumas, al fondo (RAM 15 GB, disco compartido)
@@ -465,6 +492,120 @@ unidad_de() {   # NOMBRE de sello → nombre de la unidad que lo escribe
   printf '%s\n' "$1"
 }
 
+# ── instalar y desinstalar las unidades ───────────────────────────────────────────────────────────────────────────
+# Hasta el 2026-12-07 las seis unidades vivían SOLO como archivos sueltos en ~/.config/systemd/user: no estaban en
+# ningún repo, así que no se podían revisar en un diff ni reponer en una máquina nueva. El programa que hace las
+# copias era el único del ecosistema sin copia de sí mismo. Ahora las plantillas viven en systemd/*.in y la unidad
+# instalada es un producto: no se edita a mano (N 7.2), se corrige la plantilla y se vuelve a instalar.
+# Solo se le habla a systemd si las unidades son las de verdad. Con SYSTEMD_UNIDADES_DIR apuntando a otro sitio
+# —las pruebas, o un render para ver el diff antes de escribir— un «enable --now» actuaría sobre las unidades REALES
+# de la máquina, que no son las que se acaban de escribir. Pasó el 2026-12-07: renderizar a un directorio aparte
+# deshabilitó de verdad dos timers. Rendir y mandar son dos cosas, y aquí se separan.
+systemd_de_verdad() {
+  [ "$SYSTEMD_UNIDADES_DIR" = "${XDG_CONFIG_HOME:-$HOME/.config}/systemd/user" ] \
+    && command -v systemctl >/dev/null 2>&1
+}
+
+apagada() {   # 0 si la unidad se instala pero no se habilita
+  local u
+  for u in ${APAGADAS:-}; do [ "$u" = "$1" ] && return 0; done
+  return 1
+}
+
+programa_con_especificador() {   # la ruta del programa como la escribe una unidad: %h en vez de la carpeta literal
+  case "$AQUI" in
+    "$HOME"/*) printf '%%h/%s\n' "${AQUI#"$HOME"/}" ;;
+    *) log_warn "el programa vive fuera de la carpeta de inicio: la unidad llevará su ruta literal (N 5.1)"
+       printf '%s\n' "$AQUI" ;;
+  esac
+}
+
+renderizar() {   # PLANTILLA → salida estándar, con los tokens resueltos
+  sed -e "s|@WAQAYCHAY@|$(programa_con_especificador)|g" \
+      -e "s|@CAL_ESPEJO@|$CAL_ESPEJO|g" \
+      -e "s|@CAL_INTEGRIDAD@|$CAL_INTEGRIDAD|g" \
+      -e "s|@CAL_NUBE_CHECK@|$CAL_NUBE_CHECK|g" \
+      -e "s|@CAL_NUBE@|$CAL_NUBE|g" \
+      -e "s|@RETRASO@|$RETRASO_AZAR|g" \
+      -- "$1"
+}
+
+instalar() {
+  local u n suf plantilla destino="$SYSTEMD_UNIDADES_DIR" encender="" apagar="" escritas=0
+  log_section "instalar las unidades en $destino"
+  [ -d "$AQUI/systemd" ] || { log_error "no encuentro las plantillas en $AQUI/systemd"; return 1; }
+  for u in $UNIDADES; do
+    n="${u%%:*}"
+    if apagada "$n"; then apagar="$apagar $n.timer"; else encender="$encender $n.timer"; fi
+    for suf in service timer; do
+      plantilla="$AQUI/systemd/$n.$suf.in"
+      [ -f "$plantilla" ] || { log_error "falta la plantilla $plantilla"; return 1; }
+      if [ "$SIMULAR" = 1 ] || [ "$APLICAR" = 0 ]; then
+        log_info "(simulación) $destino/$n.$suf ← $n.$suf.in"
+        continue
+      fi
+      mkdir -p -- "$destino"
+      renderizar "$plantilla" > "$destino/$n.$suf.parcial"
+      # Autocomprobación de la N 5.1: si la carpeta de inicio se colase literal en una unidad, el paquete no sería
+      # reponible en otra máquina ni con otro usuario. Se detecta aquí, no en la siguiente máquina.
+      if grep -qF -- "$HOME" "$destino/$n.$suf.parcial"; then
+        log_error "$n.$suf: la unidad renderizada lleva la carpeta de inicio literal; no la instalo (N 5.1)"
+        rm -f -- "$destino/$n.$suf.parcial"; return 2
+      fi
+      mv -- "$destino/$n.$suf.parcial" "$destino/$n.$suf"
+      escritas=$((escritas+1))
+    done
+  done
+  if [ "$SIMULAR" = 1 ] || [ "$APLICAR" = 0 ]; then
+    log_info "(simulación) habilitaría:$encender"
+    [ -n "$apagar" ] && log_info "(simulación) dejaría apagadas a propósito:$apagar"
+    log_info "nada se escribió; repita con --aplicar"
+    return 0
+  fi
+  if ! systemd_de_verdad; then
+    log_warn "las unidades se escribieron en $destino, que no es la carpeta real: no toco systemd"
+    log_ok "$escritas archivos de unidad escritos (sin habilitar: no es la carpeta real)"
+    return 0
+  fi
+  systemctl --user daemon-reload
+  # shellcheck disable=SC2086
+  [ -n "$encender" ] && systemctl --user enable --now $encender
+  # Desactivar lo apagado no es cosmético: si una vez estuvo habilitado, instalar sin más lo dejaría corriendo
+  # contra la decisión del autor. El instalador impone el estado declarado, no solo los archivos.
+  # shellcheck disable=SC2086
+  [ -n "$apagar" ] && systemctl --user disable --now $apagar 2>/dev/null || true
+  log_ok "$escritas archivos de unidad escritos · habilitados:$encender"
+  [ -n "$apagar" ] && log_info "apagados a propósito (APAGADAS):$apagar"
+  log_info "un timer no corre por instalarlo: espera su calendario. Para probar ya: systemctl --user start <unidad>.service"
+  return 0
+}
+
+desinstalar() {
+  local u n suf destino="$SYSTEMD_UNIDADES_DIR" borradas=0 timers=""
+  log_section "desinstalar las unidades de $destino"
+  for u in $UNIDADES; do n="${u%%:*}"; timers="$timers $n.timer"; done
+  if [ "$SIMULAR" = 1 ] || [ "$APLICAR" = 0 ]; then
+    log_info "(simulación) detendría y borraría:$timers (y sus .service)"
+    log_info "nada se tocó; repita con --aplicar"
+    return 0
+  fi
+  if ! systemd_de_verdad; then
+    log_warn "$destino no es la carpeta real de unidades: no toco systemd, solo borro los archivos de ahí"
+  else
+    # shellcheck disable=SC2086
+    systemctl --user disable --now $timers 2>/dev/null || true
+  fi
+  for u in $UNIDADES; do
+    n="${u%%:*}"
+    for suf in service timer; do
+      [ -f "$destino/$n.$suf" ] && { rm -- "$destino/$n.$suf"; borradas=$((borradas+1)); }
+    done
+  done
+  systemd_de_verdad && systemctl --user daemon-reload
+  log_ok "$borradas archivos de unidad borrados; las copias ya no se hacen solas"
+  return 0
+}
+
 diario_saltos() {   # NOMBRE EPOCH: cuántas veces systemd saltó esa unidad por condición desde ese instante
   local u; u="$(unidad_de "$1")"
   command -v journalctl >/dev/null 2>&1 || return 1
@@ -496,6 +637,10 @@ verificar() {
     if [ "$SYSTEMD_USUARIO_DIR" = "${XDG_CONFIG_HOME:-$HOME/.config}/systemd/user" ] && command -v systemctl >/dev/null 2>&1; then
       hab="$(systemctl --user is-enabled "$nombre.timer" 2>/dev/null || true)"
       act="$(systemctl --user is-active "$nombre.timer" 2>/dev/null || true)"
+      if apagada "$nombre"; then
+        log_info "$nombre.timer: apagado a propósito (${hab:-sin instalar}/${act:-inactivo}); «$orden» no se dispara solo"
+        continue
+      fi
       if [ "$hab" != "enabled" ] || [ "$act" != "active" ]; then
         log_error "$nombre.timer: ${hab:-sin instalar}/${act:-inactivo}, así que «$orden» NO se va a disparar solo"
         estado=2; continue
@@ -512,7 +657,7 @@ verificar() {
       if [ "$nombre" = "nube" ] || [ "$nombre" = "nube-check" ]; then
         # No es fallo —la copia 3a espera la cuenta del autor— pero tampoco es «todo bien»: mientras no exista, las
         # dos copias que hay viven en la misma casa, y un robo, un incendio o un cifrado se las lleva juntas.
-        log_warn "$nombre: NUNCA ha corrido: no hay ninguna copia fuera de casa (espera ~/.config/restic/env)"
+        log_warn "$nombre: NUNCA ha corrido: no hay ninguna copia fuera de casa (apagada por decisión del autor)"
         [ "$estado" -lt 1 ] && estado=1
       else
         log_error "$nombre: nunca ha corrido y no hay sello"; estado=2
@@ -559,7 +704,9 @@ main() {
       --dry-run|--simular) SIMULAR=1 ;;
       --forzar) FORZAR=1 ;;
       -h|--help) uso; exit 0 ;;
-      espejo|manifiesto|git|sqlite|nube|nube-check|verificar) [ -z "$cmd" ] || { uso >&2; exit 1; }; cmd="$1" ;;
+      --aplicar) APLICAR=1 ;;
+      espejo|manifiesto|git|sqlite|nube|nube-check|verificar|instalar|desinstalar)
+        [ -z "$cmd" ] || { uso >&2; exit 1; }; cmd="$1" ;;
       *) log_error "argumento desconocido: $1"; uso >&2; exit 1 ;;
     esac
     shift
@@ -575,6 +722,8 @@ main() {
     sqlite) sqlite_ ;;
     nube) nube ;;
     nube-check) nube_check ;;
+    instalar) instalar ;;
+    desinstalar) desinstalar ;;
   esac
 }
 

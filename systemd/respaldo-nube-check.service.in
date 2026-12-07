@@ -1,0 +1,19 @@
+# respaldo-nube-check.service.in — plantilla; la renderiza «respaldar.sh instalar». La unidad instalada no se edita.
+# Fundamento: meta/programa/03-arquitectura/preservacion.md §4.4. Sella $WAQAYCHAY_DATOS/registro/*.ultimo.
+[Unit]
+Description=Waqaychay, verificación de la copia 3a: restic check y forget --prune
+Documentation=file://@WAQAYCHAY@/README.md
+
+[Service]
+Type=oneshot
+# restic se instala en la carpeta del usuario; de ahí el primer elemento del PATH.
+Environment="PATH=%h/.local/bin:/usr/local/bin:/usr/bin:/bin"
+# %h y %u: la unidad no lleva ninguna ruta literal de la carpeta de inicio (N 5.1 y 5.3).
+Environment="ARCHDISK_DIR=/run/media/%u/ARCHDISK"
+Environment="RESPALDOS_DIR=/run/media/%u/ARCHDISK/respaldos"
+# El guion sale 0 si este archivo no existe: la copia 3 espera la cuenta del autor.
+EnvironmentFile=-%h/.config/restic/env
+WorkingDirectory=%h/Documents
+ExecStart=@WAQAYCHAY@/bin/respaldar.sh nube-check
+Nice=15
+IOSchedulingClass=idle

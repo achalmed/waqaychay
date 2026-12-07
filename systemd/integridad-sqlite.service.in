@@ -1,0 +1,19 @@
+# integridad-sqlite.service.in — plantilla; la renderiza «respaldar.sh instalar». La unidad instalada no se edita.
+# Fundamento: meta/programa/03-arquitectura/preservacion.md §4.4. Sella $WAQAYCHAY_DATOS/registro/*.ultimo.
+[Unit]
+Description=Waqaychay, fijeza: integridad de las bases SQLite y volcado de metadata.db
+Documentation=file://@WAQAYCHAY@/README.md
+# El SSD es la sede: sin él no hay nada que hacer, y systemd salta la tarea sin marcarla como fallo.
+ConditionPathIsMountPoint=/run/media/%u/ARCHDISK
+
+[Service]
+Type=oneshot
+# PATH mínimo (N 5.3): solo binarios del sistema.
+Environment="PATH=/usr/local/bin:/usr/bin:/bin"
+# %h y %u: la unidad no lleva ninguna ruta literal de la carpeta de inicio (N 5.1 y 5.3).
+Environment="ARCHDISK_DIR=/run/media/%u/ARCHDISK"
+Environment="RESPALDOS_DIR=/run/media/%u/ARCHDISK/respaldos"
+WorkingDirectory=%h/Documents
+ExecStart=@WAQAYCHAY@/bin/respaldar.sh sqlite
+Nice=15
+IOSchedulingClass=idle

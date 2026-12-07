@@ -1,0 +1,13 @@
+# integridad-manifiesto.timer.in — plantilla; la renderiza «respaldar.sh instalar». El calendario, en respaldar.sh.
+[Unit]
+Description=Timer: manifiesto de sumas, a diario; corre la primera vez del mes que el disco esté puesto
+
+[Timer]
+OnCalendar=@CAL_INTEGRIDAD@
+RandomizedDelaySec=@RETRASO@
+# Persistent (N 5.3): si el equipo estaba apagado a la hora, corre al encenderlo. No rescata, en cambio,
+# la vez que systemd SALTÓ por una condición sin cumplir: de eso se encarga la guarda de periodo del guion.
+Persistent=true
+
+[Install]
+WantedBy=timers.target

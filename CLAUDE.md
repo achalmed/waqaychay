@@ -17,6 +17,14 @@ Guía para el asistente. Rige la del raíz (`~/Documents/CLAUDE.md`); aquí solo
 - **Nada del autor entra en este repo.** Las listas que nombran a su cliente (`repos.txt`, `incluir-nube.txt`,
   `excluir-nube.txt`) y su `registro/` viven en `WAQAYCHAY_DATOS`, fuera. Una ruta de su despacho, de su vault o de
   sus carpetas sensibles escrita aquí es un fallo, no un detalle (regla 7 del raíz).
+- **Las unidades se renderizan desde `systemd/*.in`; la instalada no se edita.** `bin/respaldar.sh instalar`
+  (simula sin `--aplicar`) las escribe en `~/.config/systemd/user`, habilita los cuatro timers y deja apagados los
+  que nombra `APAGADAS`. Una corrección va **en la plantilla**: editar la unidad instalada funciona hasta el
+  siguiente `instalar`, que la sobrescribe en silencio (N 7.2). El instalador comprueba además que la carpeta de
+  inicio no se haya colado literal en la unidad renderizada (N 5.1) y se niega a instalarla si pasó.
+- **`APAGADAS` es una decisión, no un olvido.** Hoy vale `respaldo-nube respaldo-nube-check`: el autor decidió el
+  2026-12-07 **no querer copia en la nube por ahora**. Se instalan y no se habilitan; `instalar` las deshabilita
+  activamente, para que volver a instalar no reviva lo que el autor apagó. No se habilitan sin que él lo pida.
 - **Los seis timers son producción.** `respaldo-documents`, `integridad-manifiesto`, `integridad-git`,
   `integridad-sqlite`, `respaldo-nube` y `respaldo-nube-check` ejecutan `bin/respaldar.sh` desde
   `~/.config/systemd/user/*.service` con `%h`. Un cambio en la CLI o en el nombre del archivo se prueba con
@@ -41,6 +49,8 @@ Guía para el asistente. Rige la del raíz (`~/Documents/CLAUDE.md`); aquí solo
 - **El espejo es la imagen fiel de `$HOME`**: cada origen va a `espejo/home/<su ruta relativa a $HOME>`, calculada,
   nunca escrita a mano ni aplanada. Un origen fuera de `$HOME` falla con su motivo; uno que resuelve a `$HOME` a
   secas (una carpeta XDG sin configurar) se omite con aviso y **no** tumba la corrida entera.
+- **Las tres de fijeza disparan a diario desde el 2026-12-07** (`*-*-* 06:00:00`), aprobado por el autor él mismo
+  en sesión. No hacen el trabajo cada día: lo decide la guarda. **No se vuelva a espaciar el `OnCalendar=`.**
 - **Las tareas espaciadas llevan guarda de periodo y deben poder correr a diario.** `manifiesto` se salta si el
   `<AAAA-MM>.sha256` del mes ya existe; `git` y `sqlite` si su sello tiene menos de 144 h. `--forzar` lo salta todo.
   **No se cambie esto a «mensual» o «semanal» en el timer creyendo que se corrige un despiste**: es deliberado y lo
@@ -75,6 +85,7 @@ Guía para el asistente. Rige la del raíz (`~/Documents/CLAUDE.md`); aquí solo
 
 ```bash
 bin/respaldar.sh verificar              # sale 2 si alguna unidad apunta a un ejecutable que no existe
+bin/respaldar.sh instalar               # simula; con --aplicar renderiza las unidades y habilita los timers
 bin/respaldar.sh --dry-run espejo
 tests/run.sh                            # pytest si lo hay, unittest si no
 bash -n bin/respaldar.sh
