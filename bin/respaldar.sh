@@ -10,6 +10,7 @@
 #   nube        copia 3a con restic (semanal); sin ~/.config/restic/env avisa y sale 0: espera la cuenta del autor
 #   nube-check  restic check (mensual) y forget --prune (trimestral)
 #   verificar   que las seis unidades apuntan a un ejecutable que existe y que ningún sello está vencido; no escribe
+#   --forzar    corre aunque la guarda de periodo diga que ya se hizo (manifiesto, git, sqlite)
 #   --dry-run   simula: no escribe, no borra, no sella; dice qué haría
 # Salida: 0 bien · 1 uso o entorno · 2 la copia o la verificación falló (rsync, sumas, fsck, PRAGMA).
 # Fundamento: preservacion.md §4.1–4.4, §5 (rotación), §7 (lo sensible); normativa 10.1–10.12; NDSA (10493, 10494).
@@ -53,6 +54,7 @@ BUNDLES_N=2
 MANIFIESTOS_N=12
 MUESTRA_VERIFICAR=200
 SIMULAR=0
+FORZAR=0
 LOG_FORMATO="${LOG_FORMATO:-largo}"
 
 uso() { sed -n '3,12p' "${BASH_SOURCE[0]}" | sed 's/^# \{0,1\}//'; }
@@ -202,10 +204,32 @@ espejo() {
 }
 
 # ── manifiesto de sumas ───────────────────────────────────────────────────────────────────────────────────────────
+# ── guarda de periodo: que una tarea espaciada pueda correr a diario sin repetirse ────────────────────────────────
+# El 2026-12-01 el manifiesto mensual se saltó porque el SSD no estaba puesto a las 06:57, y como la cadencia era
+# mensual la siguiente oportunidad era el 1 de enero: 36 días sin detectar corrupción, y `Persistent=true` no lo
+# rescata (el timer sí disparó; lo que falló fue la condición de montaje). La salida es que la tarea pueda correr a
+# diario y decida ella si le toca: la primera oportunidad del mes en que el disco esté puesto, en vez de un minuto
+# concreto. `--forzar` la salta, para correrla a mano cuando se quiera.
+toca() {   # NOMBRE HORAS: 0 si toca correr, 1 si ya se hizo dentro del periodo
+  local n="$1" horas="$2" t
+  [ "$FORZAR" = 1 ] && return 0
+  [ -f "$REG/$n.ultimo" ] || return 0
+  t="$(date -d "$(cat -- "$REG/$n.ultimo")" +%s 2>/dev/null || echo 0)"
+  if [ $(( ($(date +%s) - t) / 3600 )) -lt "$horas" ]; then
+    log_info "$n: ya corrió hace menos de ${horas} h; no toca (--forzar lo salta)"
+    return 1
+  fi
+  return 0
+}
+
 manifiesto() {
   sede || return 0
   local mes f n
   mes="$(date +%Y-%m)"; f="$SEDE/manifiestos/$mes.sha256"
+  # La guarda del manifiesto no es el reloj sino su producto: si el archivo del mes ya existe, está hecho.
+  if [ "$FORZAR" = 0 ] && [ -f "$f" ]; then
+    log_info "manifiesto: $mes.sha256 ya existe; no toca (--forzar lo rehace)"; return 0
+  fi
   log_section "manifiesto de sumas → $f"
   if [ "$SIMULAR" = 1 ]; then
     n="$(cd "$DOCS_ROOT" && find . \( -name .git -o -name node_modules -o -name .venv -o -name __pycache__ -o -name .quarto \
@@ -243,6 +267,7 @@ ruta_de() { case "$1" in \~/*) printf '%s\n' "$HOME/${1#\~/}" ;; /*) printf '%s\
 
 git_() {
   sede || return 0
+  toca git 144 || return 0
   [ -f "$REPOS" ] || { log_error "falta $REPOS (python3 meta/generadores/workspace.py respaldos --aplicar)"; return 1; }
   local mes id rel remoto r estado n=0 fallas=0 bundles=0 tsv b
   mes="$(date +%Y-%m)"
@@ -281,6 +306,7 @@ git_() {
 # ── sqlite ────────────────────────────────────────────────────────────────────────────────────────────────────────
 sqlite_() {
   sede || return 0
+  toca sqlite 144 || return 0
   local volcado tsv rc=0
   volcado="$SEDE/sqlite/metadata-$(date +%F).sql.gz"
   binario="${volcado%.sql.gz}.db"             # copia de páginas (API backup): restaura tal cual, con las tablas FTS de Calibre (Fase 7, §2.2)
@@ -507,6 +533,7 @@ main() {
   while [ $# -gt 0 ]; do
     case "$1" in
       --dry-run|--simular) SIMULAR=1 ;;
+      --forzar) FORZAR=1 ;;
       -h|--help) uso; exit 0 ;;
       espejo|manifiesto|git|sqlite|nube|nube-check|verificar) [ -z "$cmd" ] || { uso >&2; exit 1; }; cmd="$1" ;;
       *) log_error "argumento desconocido: $1"; uso >&2; exit 1 ;;

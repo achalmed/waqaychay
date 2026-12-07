@@ -27,12 +27,20 @@ Lo que se movió: `bin/respaldar.sh`, `tests/`, `excluir-espejo.txt` y `suite.ym
 **La historia no se trajo.** Un `git subtree split` habría traído también la historia de las tres listas, que
 nombran al despacho, y este repo está pensado para publicarse. La historia completa sigue en `meta`, que es privado.
 
+**Guarda de periodo (2026-12-07).** `manifiesto`, `git` y `sqlite` ya no dependen de correr en un minuto concreto:
+se saltan solas si su trabajo del periodo está hecho, así que pueden correr a diario y hacerlo la primera vez que el
+disco esté puesto. El motivo: el manifiesto mensual se saltó una vez por disco ausente y estuvo más de un mes sin
+correr, sin que nada fallara ni avisara. La guarda se hizo aquí porque es de la herramienta y no repite trabajo con
+ninguna cadencia; **el cambio de cadencia en las unidades no se hizo**, porque es la máquina del autor y la
+aprobación llegó relatada por otra sesión, no de él directamente (ver §Por hacer).
+
 ## En curso
 
 Nada. La herramienta funciona y los seis timers corren desde aquí.
 
 ## Por hacer
 
+- 2026-12-07 · **Pasar a diaria la cadencia de `integridad-manifiesto`, `integridad-git` e `integridad-sqlite`** (dueño: autor): la guarda de periodo ya está puesta en la herramienta, así que correrlas a diario no repite trabajo; falta cambiar su `OnCalendar=` en `~/.config/systemd/user/`, que es la máquina del autor. Hasta que se haga, siguen dando una sola oportunidad por periodo. Después: `systemctl --user daemon-reload` y comprobar con `list-timers` que las tres siguen `enabled` y `active`.
 - 2026-12-07 · **Elegir licencia** (dueño: autor): sin `LICENSE` no puede publicarse, y la norma 6.7 la exige en un
   repo público. `filesystem-studio` tiene el mismo pendiente.
 - 2026-12-07 · **El manifiesto de sumas y el espejo no usan las mismas exclusiones** (dueño: autor): `manifiesto()`

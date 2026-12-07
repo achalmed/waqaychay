@@ -36,6 +36,15 @@ Guía para el asistente. Rige la del raíz (`~/Documents/CLAUDE.md`); aquí solo
 - **El espejo es la imagen fiel de `$HOME`**: cada origen va a `espejo/home/<su ruta relativa a $HOME>`, calculada,
   nunca escrita a mano ni aplanada. Un origen fuera de `$HOME` falla con su motivo; uno que resuelve a `$HOME` a
   secas (una carpeta XDG sin configurar) se omite con aviso y **no** tumba la corrida entera.
+- **Las tareas espaciadas llevan guarda de periodo y deben poder correr a diario.** `manifiesto` se salta si el
+  `<AAAA-MM>.sha256` del mes ya existe; `git` y `sqlite` si su sello tiene menos de 144 h. `--forzar` lo salta todo.
+  **No se cambie esto a «mensual» o «semanal» en el timer creyendo que se corrige un despiste**: es deliberado y lo
+  pidió el autor. El motivo: la unidad lleva `ConditionPathIsMountPoint`, y una cadencia espaciada da **una sola
+  oportunidad por periodo**. Si el disco no está puesto a esa hora exacta, systemd salta la unidad, la cuenta como
+  `Result=success` y la siguiente oportunidad es el periodo siguiente. Pasó: el manifiesto mensual se saltó una vez
+  y estuvo más de un mes sin correr. `Persistent=true` no rescata este caso, porque el timer sí disparó; lo que no
+  se cumplió fue la condición. Con guarda, la tarea corre **la primera vez que el disco esté puesto**, no en un
+  minuto concreto.
 - **Rutas solo por `core/env.sh` / `core/env.py`**, y una variable nueva entra en los dos (regla 2 del raíz).
 - **Simula por defecto donde se pueda**: `--dry-run` no escribe, no borra y no sella.
 - Repo **sin remoto todavía**: el autor decide si se publica y con qué licencia.
