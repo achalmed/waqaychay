@@ -5,11 +5,11 @@
 #   espejo      copia 2: rsync -a --delete al SSD, con papelera de 30 días; ~/Documents, ~/Zotero y el home útil (diario 05:00)
 #               (el home útil incluye HUELLA_DATOS_DIR, los datos sensibles de Huella Studio: solo al SSD, nunca a la nube)
 #   manifiesto  sumas sha256 de ~/Documents en $RESPALDOS_DIR/manifiestos/<AAAA-MM>.sha256 (mensual, día 1)
-#   git         git fsck de los repos de respaldos/repos.txt y bundle de los que no tienen remoto (mensual, día 2)
+#   git         git fsck de los repos de repos.txt y bundle de los que no tienen remoto (mensual, día 2)
 #   sqlite      PRAGMA integrity_check/quick_check de las bases, volcado SQL de metadata.db y copia binaria (.backup) (semanal)
 #   nube        copia 3a con restic (semanal); sin ~/.config/restic/env avisa y sale 0: espera la cuenta del autor
 #   nube-check  restic check (mensual) y forget --prune (trimestral)
-#   verificar   que las seis unidades apuntan a un ejecutable que existe y que ningún sello está vencido; no escribe
+#   verificar   ejecutable, timer y sello de las seis unidades; no escribe. Sale 2 si algo no va a correr
 #   --forzar    corre aunque la guarda de periodo diga que ya se hizo (manifiesto, git, sqlite)
 #   --dry-run   simula: no escribe, no borra, no sella; dice qué haría
 # Salida: 0 bien · 1 uso o entorno · 2 la copia o la verificación falló (rsync, sumas, fsck, PRAGMA).
@@ -472,7 +472,7 @@ diario_saltos() {   # NOMBRE EPOCH: cuántas veces systemd saltó esa unidad por
 }
 
 verificar() {
-  local estado=0 u nombre orden exe ahora t edad aviso vencido
+  local estado=0 u nombre orden exe ahora t edad aviso vencido hab act prox
   log_section "verificar"
   ahora="$(date +%s)"
 
@@ -487,6 +487,21 @@ verificar() {
       log_error "$nombre: ExecStart apunta a un ejecutable que no existe o no se puede ejecutar: $exe"
       log_error "  → el respaldo «$orden» NO está corriendo, y no avisa. Corrija la unidad y pruebe con: systemctl --user start $nombre.service"
       estado=2; continue
+    fi
+    # Un .service correcto no basta: lo que lo dispara es su .timer, y un timer puede estar deshabilitado, enmascarado
+    # o recién instalado sin haber corrido nunca. Eso no se ve hasta que el sello envejece —hasta 35 días con el
+    # mensual— y entretanto «instalado» se confunde con «funcionando».
+    # Solo se consulta a systemd si las unidades son las de verdad: con SYSTEMD_USUARIO_DIR apuntando a otro sitio
+    # (las pruebas), preguntar por el estado del timer leería la máquina real y el aislamiento se perdería.
+    if [ "$SYSTEMD_USUARIO_DIR" = "${XDG_CONFIG_HOME:-$HOME/.config}/systemd/user" ] && command -v systemctl >/dev/null 2>&1; then
+      hab="$(systemctl --user is-enabled "$nombre.timer" 2>/dev/null || true)"
+      act="$(systemctl --user is-active "$nombre.timer" 2>/dev/null || true)"
+      if [ "$hab" != "enabled" ] || [ "$act" != "active" ]; then
+        log_error "$nombre.timer: ${hab:-sin instalar}/${act:-inactivo}, así que «$orden» NO se va a disparar solo"
+        estado=2; continue
+      fi
+      prox="$(systemctl --user show "$nombre.timer" -p NextElapseUSecRealtime --value 2>/dev/null)"
+      [ -n "$prox" ] && [ "$prox" != "n/a" ] && log_ok "$nombre → $exe · próxima: $prox" && continue
     fi
     log_ok "$nombre → $exe"
   done

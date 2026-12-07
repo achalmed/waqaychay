@@ -25,6 +25,11 @@ Guía para el asistente. Rige la del raíz (`~/Documents/CLAUDE.md`); aquí solo
   posible de este repo, y por eso existe `bin/respaldar.sh verificar`: comprueba que cada unidad apunta a un
   ejecutable que existe y que ningún sello está vencido, y sale 2 si algo no corre. **Córralo después de
   cualquier movimiento o renombre**, y no confíe en que alguien lea esta advertencia.
+- **Un `.service` correcto no basta: lo que dispara es el `.timer`.** `verificar` comprueba que cada timer esté
+  `enabled` y `active` y muestra su próxima ejecución, porque un timer deshabilitado, enmascarado o recién instalado
+  no se nota hasta que el sello envejece —hasta 35 días con el mensual— y entretanto «instalado» se confunde con
+  «funcionando». La consulta a systemd se salta si `SYSTEMD_USUARIO_DIR` apunta a otro sitio: así las pruebas no
+  leen la máquina real.
 - **Un sello viejo tiene dos causas opuestas y `verificar` las distingue.** O la tarea está rota (arregle la
   unidad) o systemd la **saltó** por `ConditionPathIsMountPoint` porque el disco no estaba puesto (enchúfelo y
   córrala a mano). Se ven igual en el sello, y systemd cuenta la saltada como `Result=success`, así que se mira
