@@ -235,7 +235,7 @@ manifiesto() {
     n="$(cd "$DOCS_ROOT" && find . \( -name .git -o -name node_modules -o -name .venv -o -name __pycache__ -o -name .quarto \
         -o -name site_libs -o -name _site -o -name _freeze -o -name .pytest_cache -o -name .ruff_cache -o -path ./.claude \) -prune \
         -o -type f -print | wc -l)"
-    log_info "(simulación) sumaría $n archivos de $DOCS_ROOT; copia sin lo sensible en $AQUI/manifiestos/$mes.sha256"
+    log_info "(simulación) sumaría $n archivos de $DOCS_ROOT; copia sin lo sensible en $DATOS/manifiestos/$mes.sha256"
     return 0
   fi
   ( cd "$DOCS_ROOT" && find . \( -name .git -o -name node_modules -o -name .venv -o -name __pycache__ -o -name .quarto \
@@ -244,12 +244,12 @@ manifiesto() {
   mv -- "$f.parcial" "$f"
   n="$(wc -l < "$f")"
   # la copia en meta no lleva las rutas sensibles (C6): sus nombres y sumas solo viven en el SSD
-  mkdir -p -- "$AQUI/manifiestos"
+  mkdir -p -- "$DATOS/manifiestos"
   local filtro; filtro="$(mktemp)"
   sensibles_prefijos | while IFS= read -r s; do
     case "$s" in \**) printf '%s\n' "${s//\*/}" ;; *) printf '  ./%s/\n' "$s" ;; esac
   done > "$filtro"
-  filtrar -v -F -f "$filtro" -- "$f" > "$AQUI/manifiestos/$mes.sha256"
+  filtrar -v -F -f "$filtro" -- "$f" > "$DATOS/manifiestos/$mes.sha256"
   rm -f -- "$filtro"
   # verificación inmediata (10.5): una muestra del manifiesto contra el origen
   local mal
