@@ -22,7 +22,7 @@ interfaz: cli+gui
 creado: 2026-12-07
 entrada: "~/Documents, ~/Zotero, ~/Pictures, ~/Videos, ~/.dotfiles, koreader-respaldo, osint-autoauditoria, ~/Music, ~/Templates, ~/Downloads y ~/.config/systemd/user; de WAQAYCHAY_DATOS: repos.txt, incluir-nube.txt y excluir-nube.txt (generados del manifiesto del autor)"
 depende_de:
-- gui-comun (paquete gui_comun 4.x, solo la ventana)
+- gui-comun (paquete gui_comun 4.6 o posterior, solo la ventana)
 - python3-pyside6 y qml6-module-org-kde-kirigami (solo la ventana)
 - core/env.sh
 - core/shell-lib/logger.sh

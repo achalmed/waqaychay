@@ -11,7 +11,7 @@ copia 2 en espejo diario al SSD con papelera de 30 días y, a diario con guarda 
 
 - Escribe en: externo, archivos · simula por defecto: no
 - Entrada: ~/Documents, ~/Zotero, ~/Pictures, ~/Videos, ~/.dotfiles, koreader-respaldo, osint-autoauditoria, ~/Music, ~/Templates, ~/Downloads y ~/.config/systemd/user; de WAQAYCHAY_DATOS: repos.txt, incluir-nube.txt y excluir-nube.txt (generados del manifiesto del autor)
-- Depende de: gui-comun (paquete gui_comun 4.x, solo la ventana), python3-pyside6 y qml6-module-org-kde-kirigami (solo la ventana), core/env.sh, core/shell-lib/logger.sh, core/py-common/manifiesto.py, rsync, git, python3, restic (solo nube; apagada por decisión del autor el 2026-12-07)
+- Depende de: gui-comun (paquete gui_comun 4.6 o posterior, solo la ventana), python3-pyside6 y qml6-module-org-kde-kirigami (solo la ventana), core/env.sh, core/shell-lib/logger.sh, core/py-common/manifiesto.py, rsync, git, python3, restic (solo nube; apagada por decisión del autor el 2026-12-07)
 - Nota: la ventana (studio/, Waqaychay Studio) lee el JSON de «respaldar.sh datos» y no reimplementa nada: el guion es la única puerta de escritura. Sale de meta/respaldos el 2026-12-07 para poder publicarse; los datos del autor (repos.txt, incluir-nube.txt, excluir-nube.txt y registro/) se quedan en WAQAYCHAY_DATOS, fuera de esta herramienta. La corren cuatro timers habilitados —respaldo-documents, integridad-manifiesto, integridad-git e integridad-sqlite, los tres de fijeza a diario con guarda de periodo— y dos apagadas a propósito, respaldo-nube y respaldo-nube-check (el autor no quiere copia en nube por ahora); las seis salen de systemd/*.in con «respaldar.sh instalar» y solo borra en la rotación declarada y dentro de la sede
 
 Comandos:
