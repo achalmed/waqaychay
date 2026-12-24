@@ -1,33 +1,38 @@
-// Main.qml — Waqaychay Studio sobre GuiComun.VentanaStudio. Cuatro vistas, que son las cuatro preguntas que el
-// autor pidió poder responder de un golpe y que hoy solo se contestan leyendo registros: qué copia está al día,
-// qué hizo cada timer y cuándo (y si systemd la SALTÓ sin dar fallo), qué hay en la papelera y cuándo rota, y qué
-// repos no tienen remoto. Arriba, lo que manda sobre todo lo demás: que no hay ninguna copia fuera de casa.
-// Cero colores propios: los del tema. Ninguna llamada al disco ni a systemd aquí: todo lo hace el controlador de
-// Python (studio.panel) leyendo `respaldar.sh datos`. Los avisos sin decisión salen por las notificaciones de KDE.
+// Main.qml — Waqaychay Studio sobre GuiComun.VentanaStudio: una bitácora de copias. Arriba, las cinco cifras que
+// contestan de un golpe (copias al día, próxima corrida, papelera, repos sin remoto, copia fuera de casa); debajo,
+// tres vistas: las copias —cada una con su sello, su edad frente al umbral y su próxima corrida, porque una copia y
+// su timer son la misma cosa—, la papelera del espejo y los repos. A la derecha, el detalle de la copia sobre la que
+// actúan «Simular» y «Correr», que por eso nunca dependen de una selección que no se ve.
+// Ningún aviso en franja: lo que pide atención va en su fila, en su cifra y, si cambia, a la barra de estado (con la
+// ventana delante) o a las notificaciones de KDE (con la ventana detrás). Cero colores propios: los del tema. Ninguna
+// llamada al disco ni a systemd aquí: todo lo hace el controlador de Python (studio.panel) leyendo `respaldar.sh datos`.
 import QtQuick
 import QtQuick.Layouts
 import QtQuick.Controls as QQC2
 import QtCore
 import org.kde.kirigami as Kirigami
 import GuiComun
+import GuiComun.Diseno
 import "componentes"
 
 VentanaStudio {
     id: ventana
 
     readonly property var panel: studio.panel
-    readonly property var vistas: [
-        { nombre: "copias", texto: "Copias", icono: "drive-harddisk" },
-        { nombre: "tareas", texto: "Tareas", icono: "chronometer" },
-        { nombre: "papelera", texto: "Papelera", icono: "user-trash" },
-        { nombre: "repos", texto: "Repos", icono: "folder-git" }
-    ]
+    readonly property var vistas: ["copias", "papelera", "repos"]
     property string vista: "copias"
-    readonly property int indiceVista: Math.max(0, vistas.findIndex(v => v.nombre === ventana.vista))
+    readonly property int indiceVista: Math.max(0, vistas.indexOf(ventana.vista))
+
+    // Una cifra de la tira lleva a donde se explica: a su vista y, si nombra una copia, a esa copia.
+    function irA(clave) {
+        const cifra = ventana.panel.indicadores.find(i => i.clave === clave)
+        ventana.vista = ventana.vistas.indexOf(clave) >= 0 ? clave : "copias"
+        if (cifra && cifra.ir) ventana.panel.elegirOrden(cifra.ir)
+    }
 
     title: (panel.hayDatos ? panel.resumenCopias + " — " : "") + "Waqaychay"
-    width: 1120
-    height: 780
+    width: 1280
+    height: 800
     minimumWidth: 720
     acciones: studio.acciones
     tareas: studio.tareas
@@ -38,9 +43,15 @@ VentanaStudio {
     // Mirar los respaldos (F5, y al abrir) no abre la salida: es una línea y se comía un cuarto de la ventana.
     // El panel inferior se abre cuando lo que se pidió es leerlo: una simulación, una copia o un fallo.
     abrirInferiorAlEmpezarTarea: false
-    resumen: panel.cargando ? "mirando los respaldos…"
-                            : (panel.hayDatos ? "leído " + panel.generado : "sin datos todavía")
+    resumen: panel.cargando ? "Mirando los respaldos…"
+                            : (panel.hayDatos ? "Leído " + panel.generado : "Sin datos todavía")
     contexto: panel.hayDatos ? panel.resumenSede : ""
+
+    onVistaChanged: {
+        // una vista guardada por una versión anterior («tareas») ya no existe: se abre en las copias
+        if (vistas.indexOf(vista) < 0) vista = "copias"
+        else panel.fijarVista(vista)
+    }
 
     Settings {
         category: "respaldos"
@@ -52,22 +63,21 @@ VentanaStudio {
         target: studio.interfaz
         function onPedir(nombre, datos) {
             switch (nombre) {
+            case "vista":
+                ventana.vista = datos.nombre
+                break
             case "confirmar_copia":
                 ventana.confirmar({
                     titulo: "Correr la copia «" + ventana.panel.orden + "»",
-                    consecuencias: "Escribe en el SSD. Si es el espejo, aparta en la papelera lo que haya cambiado "
-                                 + "y borra las carpetas de más de " + ventana.panel.papeleraDias + " días. "
-                                 + "Va con --forzar, así que la guarda de periodo no la salta. "
+                    consecuencias: "Escribe en el disco de respaldos. Si es el espejo, aparta en la papelera lo que "
+                                 + "haya cambiado y borra las carpetas de más de " + ventana.panel.papeleraDias
+                                 + " días. Va con --forzar, así que la guarda de periodo no la salta. "
                                  + "Al terminar sella registro/" + ventana.panel.orden + ".ultimo.",
                     operacionTexto: "escritura", textoAceptar: "Correr la copia", icono: "document-save"
                 }, () => ventana.panel.correr(true))
                 break
             case "abrir_papelera":
                 studio.escritorio.abrirCarpeta(ventana.panel.sede + "/papelera")
-                break
-            case "ayuda_terminal":
-                ventana.mensajes.mostrar("Lo mismo sin la ventana: respaldar.sh verificar · respaldar.sh datos · "
-                                       + "respaldar.sh --dry-run espejo · respaldar.sh espejo", "informacion")
                 break
             }
         }
@@ -83,88 +93,116 @@ VentanaStudio {
                 : { texto: "Ver la salida", icono: "utilities-terminal", ejecutar: () => ventana.mostrarInferior = true })
         }
         function onSalidaInteresa() { ventana.mostrarInferior = true }
-    }
-
-    // ------------------------------------------------------------------ qué mirar
-    navegacion: PanelNavegacion {
-        secciones: [{
-            titulo: "Qué mirar",
-            filas: [
-                // Sin «nivel»: en PanelNavegacion ese campo es la profundidad en el árbol (un entero que
-                // calcula la sangría), no el color de EtiquetaNivel. El aviso va en la vista, no aquí.
-                { nombre: "copias", texto: "Copias", icono: "drive-harddisk",
-                  contador: ventana.panel.nCopiasConProblema },
-                { nombre: "tareas", texto: "Tareas", icono: "chronometer",
-                  contador: ventana.panel.nUnidadesConProblema },
-                { nombre: "papelera", texto: "Papelera", icono: "user-trash",
-                  contador: ventana.panel.nPapelera },
-                { nombre: "repos", texto: "Repos", icono: "folder-git",
-                  contador: ventana.panel.nReposSinRemoto }
-            ]
-        }]
-        actual: ventana.vista
-        onElegida: nombre => ventana.vista = nombre
+        // Lo que pide atención sin pedir una decisión, cuando cambia. Con la ventana delante no se molesta al
+        // escritorio: lo dice la barra de estado y lleva a la copia. Con la ventana detrás, la notificación de KDE.
+        function onAviso(titulo, cuerpo, orden) {
+            if (ventana.active)
+                ventana.mensajes.mostrarPista(titulo + ": " + cuerpo,
+                    { texto: "Ver la copia", icono: "go-jump", ejecutar: () => { ventana.vista = "copias"; ventana.panel.elegirOrden(orden) } })
+            else
+                ventana.mensajes.mostrar(titulo + "\n" + cuerpo, "warn")
+        }
     }
 
     // ------------------------------------------------------------------ el centro
     centro: ColumnLayout {
-        spacing: Kirigami.Units.largeSpacing
+        spacing: 0
 
-        // Lo primero que se ve, porque manda sobre todo lo demás: las dos copias que existen viven en la misma
-        // habitación. Es un riesgo aceptado por el autor (apagó la nube el 2026-12-07), no un error, así que se
-        // dice como información y no en rojo de fallo; pero se dice, porque callarlo sería esconderlo.
-        Kirigami.InlineMessage {
+        // Las cifras de la página, en una tira de texto alineado (no tarjetas). «Copia fuera de casa» está siempre:
+        // es un riesgo que el autor aceptó, no un error, así que se dice en su sitio y sin rojo; pero se dice.
+        TiraIndicadores {
+            objectName: "tira"
             Layout.fillWidth: true
-            Layout.topMargin: Kirigami.Units.smallSpacing
-            Layout.leftMargin: Kirigami.Units.largeSpacing
-            Layout.rightMargin: Kirigami.Units.largeSpacing
-            visible: ventana.panel.hayDatos && !ventana.panel.hayCopiaFuera
-            type: Kirigami.MessageType.Information
-            text: "No hay ninguna copia fuera de casa: " + ventana.panel.resumenFuera
+            Layout.fillHeight: false
+            Layout.margins: Diseno.separacion
+            visible: ventana.panel.hayDatos
+            anchoMinimo: Kirigami.Units.gridUnit * 9
+            indicadores: ventana.panel.indicadores
+            onPulsado: clave => ventana.irA(clave)
         }
+        Kirigami.Separator { Layout.fillWidth: true; visible: ventana.panel.hayDatos }
 
-        QQC2.Label {
-            Layout.fillWidth: true
-            Layout.leftMargin: Kirigami.Units.largeSpacing
-            Layout.rightMargin: Kirigami.Units.largeSpacing
-            visible: ventana.panel.error !== ""
-            wrapMode: Text.WordWrap
-            color: Kirigami.Theme.negativeTextColor
-            text: ventana.panel.error
-        }
-
-        StackLayout {
-            Layout.fillWidth: true
-            Layout.fillHeight: true
-            Layout.margins: Kirigami.Units.largeSpacing
-            currentIndex: ventana.indiceVista
-
-            VistaCopias { panel: ventana.panel }
-            VistaUnidades { panel: ventana.panel }
-            VistaPapelera { panel: ventana.panel }
-            VistaRepos { panel: ventana.panel }
-        }
-
-        // Lo que se puede hacer. La copia elegida se corre de verdad solo tras confirmar; las dos de la nube
-        // están apagadas por decisión del autor y la ventana lo dice en vez de dejar un botón que fallaría.
         RowLayout {
             Layout.fillWidth: true
-            Layout.leftMargin: Kirigami.Units.largeSpacing
-            Layout.rightMargin: Kirigami.Units.largeSpacing
-            Layout.bottomMargin: Kirigami.Units.largeSpacing
-            spacing: Kirigami.Units.smallSpacing
-            QQC2.Label {
-                Layout.fillWidth: true
-                elide: Text.ElideRight
-                color: Kirigami.Theme.disabledTextColor
-                text: ventana.panel.ordenApagada !== "" ? "«" + ventana.panel.orden + "»: " + ventana.panel.ordenApagada
-                                                        : (ventana.panel.hayDatos ? "copia elegida: " + ventana.panel.orden : "")
+            Layout.margins: Diseno.separacion
+            spacing: Diseno.separacion
+            visible: ventana.panel.hayDatos
+            // Los tres contadores cuentan lo mismo: lo que pide mirada en esa vista (nada, si no hay nada).
+            SelectorSegmentado {
+                objectName: "selectorVistas"
+                Accessible.name: "Vistas"
+                opciones: [
+                    { clave: "copias", texto: "Copias", icono: "drive-harddisk", atajo: "Ctrl+1",
+                      contador: ventana.panel.nCopiasConProblema > 0 ? ventana.panel.nCopiasConProblema : "",
+                      descripcion: "Cada copia con su sello, su edad y su próxima corrida"
+                                   + (ventana.panel.nCopiasConProblema > 0 ? " (" + ventana.panel.nCopiasConProblema + " con aviso)" : "") },
+                    { clave: "papelera", texto: "Papelera", icono: "user-trash", atajo: "Ctrl+2",
+                      contador: ventana.panel.nPapeleraRotaYa > 0 ? ventana.panel.nPapeleraRotaYa : "",
+                      descripcion: "Qué apartó el espejo cada día y cuándo se borra"
+                                   + (ventana.panel.nPapeleraRotaYa > 0 ? " (" + ventana.panel.nPapeleraRotaYa + " se van en la próxima corrida)" : "") },
+                    { clave: "repos", texto: "Repos", icono: "folder-git", atajo: "Ctrl+3",
+                      contador: ventana.panel.nReposDesprotegidos > 0 ? ventana.panel.nReposDesprotegidos : "",
+                      descripcion: "Qué repos no tienen remoto y si su bundle existe"
+                                   + (ventana.panel.nReposDesprotegidos > 0 ? " (" + ventana.panel.nReposDesprotegidos + " sin copia)" : "") }
+                ]
+                actual: ventana.vista
+                onElegida: clave => ventana.vista = clave
             }
-            BotonAccion { accion: studio.acciones.accion("estado.actualizar"); conTexto: true }
-            BotonAccion { accion: studio.acciones.accion("estado.verificar"); conTexto: true }
-            BotonAccion { accion: studio.acciones.accion("copia.simular"); conTexto: true }
-            BotonPrincipal { accion: studio.acciones.accion("copia.correr") }
+            Item { Layout.fillWidth: true }
+            QQC2.Label {
+                objectName: "conteo"
+                text: ventana.panel.conteo
+                color: Kirigami.Theme.disabledTextColor
+                elide: Text.ElideRight
+                Layout.maximumWidth: Kirigami.Units.gridUnit * 24
+                Accessible.name: "En esta vista: " + text
+            }
         }
+        Kirigami.Separator { Layout.fillWidth: true; visible: ventana.panel.hayDatos }
+
+        // Las listas, sobre el fondo de lectura; el marco (cifras, selector, detalle) queda en el de la ventana.
+        Rectangle {
+            Layout.fillWidth: true
+            Layout.fillHeight: true
+            Kirigami.Theme.colorSet: Kirigami.Theme.View
+            Kirigami.Theme.inherit: false
+            color: Kirigami.Theme.backgroundColor
+
+            StackLayout {
+                anchors.fill: parent
+                visible: ventana.panel.hayDatos
+                currentIndex: ventana.indiceVista
+                VistaCopias { panel: ventana.panel; activa: ventana.vista === "copias" }
+                VistaPapelera { panel: ventana.panel }
+                VistaRepos { panel: ventana.panel }
+            }
+
+            // Sin datos: se está leyendo, o el guion no pudo darlos. El error dice qué pasó y ofrece volver a mirar.
+            Kirigami.PlaceholderMessage {
+                objectName: "sinDatos"
+                anchors.centerIn: parent
+                width: Math.min(parent.width - Diseno.holgado * 2, Diseno.anchoLectura)
+                visible: !ventana.panel.hayDatos
+                icon.name: ventana.panel.error !== "" ? "dialog-error" : "view-refresh"
+                text: ventana.panel.error !== "" ? "No se pudo leer el estado de los respaldos"
+                                                 : (ventana.panel.cargando ? "Mirando los respaldos…" : "Sin datos todavía")
+                explanation: ventana.panel.error !== ""
+                             ? ventana.panel.error + "\nLa ventana solo lee lo que dice «respaldar.sh datos»: pruébelo en una terminal."
+                             : (ventana.panel.cargando ? "Leyendo los sellos, los timers, la papelera y los repos."
+                                                       : "Pulse F5 para mirar los respaldos.")
+                helpfulAction: Kirigami.Action {
+                    enabled: !ventana.panel.cargando
+                    icon.name: "view-refresh"
+                    text: "Mirar otra vez"
+                    onTriggered: ventana.panel.actualizar()
+                }
+            }
+        }
+    }
+
+    detalles: DetalleCopia {
+        panel: ventana.panel
+        enPapelera: ventana.vista === "papelera"
     }
 
     inferior: PanelInferior {

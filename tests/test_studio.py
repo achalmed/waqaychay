@@ -150,6 +150,144 @@ class Redaccion(unittest.TestCase):
         hoy = datetime.now().astimezone()
         self.assertNotIn(str(hoy.year), fecha_corta(hoy.isoformat()))
 
+    def test_un_plazo_se_dice_en_la_unidad_en_que_se_piensa(self):
+        """Los umbrales del guion están en horas; «840 h» no le dice a nadie que son 35 días."""
+        from waqaychay_app.controladores.panel import plazo_legible
+        self.assertEqual(plazo_legible(24), "24 h")
+        self.assertEqual(plazo_legible(72), "3 d")
+        self.assertEqual(plazo_legible(840), "35 d")
+
+    def test_lo_que_falta_se_dice_sin_inventar_cuando_ya_paso(self):
+        from datetime import timedelta
+        from waqaychay_app.controladores.panel import dentro_de
+        ahora = datetime(2026, 12, 7, 11, 0).astimezone()
+        self.assertEqual(dentro_de((ahora + timedelta(minutes=20)).isoformat(), ahora), "en 20 min")
+        self.assertEqual(dentro_de((ahora + timedelta(hours=3)).isoformat(), ahora), "en 3 h")
+        self.assertEqual(dentro_de((ahora + timedelta(days=5)).isoformat(), ahora), "en 5 d")
+        self.assertEqual(dentro_de((ahora - timedelta(hours=1)).isoformat(), ahora), "")
+        self.assertEqual(dentro_de(None, ahora), "")
+        self.assertEqual(dentro_de("ni idea", ahora), "")
+
+    def test_el_calendario_de_systemd_se_dice_en_palabras(self):
+        """Solo las formas que el programa escribe en sus plantillas; otra cualquiera se enseña tal cual."""
+        from waqaychay_app.controladores.panel import calendario_legible
+        self.assertEqual(calendario_legible("*-*-* 05:00:00"), "cada día a las 05:00")
+        self.assertEqual(calendario_legible("Sun *-*-* 06:00:00"), "cada domingo a las 06:00")
+        self.assertEqual(calendario_legible("*-*-03 06:00:00"), "el día 3 de cada mes a las 06:00")
+        self.assertEqual(calendario_legible(""), "sin calendario")
+        self.assertEqual(calendario_legible("Mon..Fri 08:00"), "Mon..Fri 08:00")
+        self.assertEqual(calendario_legible("hourly"), "hourly")
+
+    def test_los_calendarios_del_guion_se_saben_decir(self):
+        """Si el guion estrena una forma de calendario, la ventana tiene que aprender a decirla."""
+        import re
+        from waqaychay_app.controladores.panel import calendario_legible
+        guion = (REPO / "bin" / "respaldar.sh").read_text(encoding="utf-8")
+        vistos = re.findall(r'^CAL_[A-Z_]+="\$\{CAL_[A-Z_]+:-([^}]+)\}"$', guion, re.M)
+        self.assertGreaterEqual(len(vistos), 4, vistos)
+        for c in vistos:
+            self.assertNotEqual(calendario_legible(c), c, f"«{c}» se enseña crudo")
+
+    def test_el_estado_del_timer_se_dice_en_palabras(self):
+        from waqaychay_app.controladores.panel import timer_legible
+        from waqaychay_app.services import motor
+        tmp = Path(tempfile.mkdtemp(prefix="waqaychay-redaccion-"))
+        self.addCleanup(lambda: shutil.rmtree(tmp, ignore_errors=True))
+        u = {x.orden: x for x in motor.leer_estado(motor_de_pega(tmp)).unidades}
+        self.assertEqual(timer_legible(u["espejo"]), "en marcha")
+        self.assertEqual(timer_legible(u["nube"]), "apagada a propósito")
+        self.assertEqual(timer_legible(None), "sin unidad")
+        from dataclasses import replace
+        self.assertEqual(timer_legible(replace(u["espejo"], habilitada="disabled", activa="inactive")),
+                         "deshabilitada: no se dispara sola")
+        self.assertEqual(timer_legible(replace(u["espejo"], habilitada="masked", activa="inactive")),
+                         "enmascarada: no puede dispararse")
+        self.assertEqual(timer_legible(replace(u["espejo"], activa="inactive")), "habilitada pero parada")
+        self.assertEqual(timer_legible(replace(u["espejo"], instalada=False)), "sin instalar")
+
+
+class Fusion(unittest.TestCase):
+    """Una copia y su timer son una sola fila: el estado es el peor de los dos niveles que da el contrato.
+
+    La ventana no decide si algo va bien —los niveles llegan en `datos`—; solo elige cuál de los dos enseñar, con
+    la misma regla que `verificar`, que sale con el peor."""
+
+    def fila(self, orden: str, caso: str = "al_dia", **unidad) -> dict:
+        from waqaychay_app.controladores.panel import Panel
+        from waqaychay_app.services import motor
+        d = muestra.datos_de_muestra(caso, muestra.AHORA_DE_PRUEBA)
+        for u in d["unidades"]:
+            if u["orden"] == orden:
+                u.update(unidad)
+        tmp = Path(tempfile.mkdtemp(prefix="waqaychay-fusion-"))
+        self.addCleanup(lambda: shutil.rmtree(tmp, ignore_errors=True))
+        panel = Panel(None, None)
+        panel._estado = motor.leer_estado(motor_de_pega(tmp, json.dumps(d)))
+        self.panel = panel
+        return panel._fila_copia(panel._copia(orden))
+
+    def test_sello_al_dia_y_timer_en_marcha(self):
+        f = self.fila("espejo")
+        self.assertEqual((f["estado"], f["nivel"], f["alDia"]), ("al día", "positivo", True))
+        self.assertEqual(f["porque"], "")
+
+    def test_sello_al_dia_con_el_timer_deshabilitado_no_es_una_copia_al_dia(self):
+        """El caso que dos vistas separadas escondían: nada avisaría hasta que el sello envejeciera."""
+        f = self.fila("espejo", habilitada="disabled", activa="inactive", nivel="negativo", motivo="disabled/inactive")
+        self.assertEqual((f["estado"], f["nivel"], f["alDia"]), ("timer parado", "negativo", False))
+        self.assertIn("deshabilitada: no se dispara sola", f["porque"])
+        self.assertEqual(self.panel.nCopiasConProblema, 1)
+        self.assertEqual(self.panel.indicadores[0]["nivel"], "negativo")
+
+    def test_sello_vencido_y_timer_parado_nombra_la_causa(self):
+        """A igual gravedad manda el timer: correr la copia a mano una vez no arregla que no vaya a dispararse."""
+        f = self.fila("espejo", caso="rota")
+        self.assertEqual((f["estado"], f["nivel"]), ("timer parado", "negativo"))
+        self.assertIn("el timer no va a dispararla", f["porque"])
+        self.assertEqual(self.panel.nCopiasConProblema, 1)          # cuenta una vez aunque fallen las dos cosas
+
+    def test_sello_viejo_con_el_timer_bien_sigue_siendo_cosa_del_sello(self):
+        f = self.fila("manifiesto", caso="normal")
+        self.assertEqual((f["estado"], f["nivel"]), ("con aviso", "neutro"))
+        self.assertTrue(f["porque"].startswith("systemd la saltó 3 veces"))
+
+    def test_sin_instalar_se_dice_sin_instalar(self):
+        f = self.fila("espejo", instalada=False, nivel="negativo", motivo="no hay unidad instalada")
+        self.assertEqual(f["estado"], "sin instalar")
+        self.assertEqual(f["calendario"], "sin calendario")
+        self.assertIn("no hay unidad instalada", f["porque"])
+
+    def test_una_copia_sin_sello_no_dice_sello_sin_sello(self):
+        f = self.fila("git", caso="vacia")
+        self.assertEqual(f["sello"], "sin sello")
+        self.assertEqual(f["accesible"].count("sello"), 1, f["accesible"])
+        self.assertEqual(self.fila("espejo")["sello"], "sello hace 2 h")
+        self.panel.fijarVista("repos")
+        self.assertEqual(self.panel.conteo, "3 de 6 sin remoto")
+        self.fila("git", caso="vacia"); self.panel.fijarVista("repos")
+        self.assertEqual(self.panel.conteo, "falta la lista de repos")
+
+    def test_una_copia_apagada_no_hereda_el_nivel_de_su_timer(self):
+        f = self.fila("nube")
+        self.assertEqual((f["estado"], f["nivel"], f["proxima"]), ("apagada", "inactivo", "—"))
+
+    def test_la_barra_se_llena_al_vencer_y_no_pasa_de_ahi(self):
+        self.assertEqual(self.fila("espejo", caso="rota")["fraccion"], 1.0)      # 97 h frente a un plazo de 72
+        f = self.fila("espejo")
+        self.assertGreater(f["fraccion"], 0.0); self.assertLess(f["fraccion"], 0.5)
+
+    def test_la_orden_sigue_a_la_vista(self):
+        self.fila("espejo")
+        p = self.panel
+        p.elegirOrden("sqlite")
+        self.assertEqual(p.orden, "sqlite")
+        p.fijarVista("papelera"); self.assertEqual((p.orden, p.ordenElegida), ("espejo", "sqlite"))
+        p.fijarVista("repos"); self.assertEqual(p.orden, "git")
+        p.fijarVista("tareas"); self.assertEqual(p.vista, "repos")   # una vista que no existe no se acepta
+        p.fijarVista("copias"); self.assertEqual(p.orden, "sqlite")
+        p.elegirFila(99); self.assertEqual(p.ordenElegida, "sqlite")  # fuera de rango no hace nada
+        p.elegirFila(0); self.assertEqual(p.ordenElegida, "espejo")
+
 
 class Frontera(unittest.TestCase):
     """La ventana lee y lanza subcomandos; no copia, no borra y no habla con systemd por su cuenta.
@@ -163,8 +301,10 @@ class Frontera(unittest.TestCase):
         for prohibido in ("copiar", "rotar", "borrar", "sellar", "instalar", "habilitar_timer",
                           "leer_journal", "calcular_edad"):
             self.assertFalse(hasattr(Panel, prohibido), f"{prohibido} no debería estar en la ventana")
-        for suyo in ("actualizar", "correr", "verificar", "copias", "unidades", "papelera", "repos"):
+        for suyo in ("actualizar", "correr", "verificar", "copias", "papelera", "repos", "indicadores", "detalle"):
             self.assertTrue(hasattr(Panel, suyo), f"falta {suyo}")
+        # «Tareas» dejó de ser una lista aparte: una copia y su timer son una sola fila (decisión W1)
+        self.assertFalse(hasattr(Panel, "unidades"), "las unidades volvieron a ser un modelo aparte")
 
     def test_el_motor_solo_ejecuta_el_guion(self):
         """La ventana no habla con systemd, ni con rsync, ni con el disco: lanza subcomandos del guion.

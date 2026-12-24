@@ -1,13 +1,14 @@
 """waqaychay_app/aplicacion.py — arma Waqaychay Studio: la aplicación (gui_comun.nucleo), el controlador,
-las acciones (menú, paleta, atajos) y carga `qml/Main.qml`.
+las acciones (menú, barra, paleta, atajos) y carga `qml/Main.qml`.
 
-Cuatro vistas, a propósito, porque son las cuatro preguntas que el autor pidió poder responder de un golpe
-y que hoy solo se contestan leyendo registros: qué copia está al día, qué hizo cada timer y cuándo (y si
-systemd la **saltó** sin dar fallo), qué hay en la papelera y cuándo rota, y qué repos no tienen remoto.
+Una bitácora de copias: cada copia con su sello, su edad frente al umbral y su próxima corrida, en una sola
+lista (una copia y su timer son la misma cosa); al lado, la papelera del espejo y los repos sin remoto. Arriba,
+las cifras que contestan de un golpe lo que antes se sabía leyendo registros.
 
 Toda operación existe una sola vez, aquí, en `Acciones`, con su estado. F5 relee (solo lee), Ctrl+Mayús+R
-verifica (tampoco escribe), Ctrl+D simula y Ctrl+Intro corre la copia elegida, tras confirmar. Ningún atajo pisa
-uno que en cualquier otro programa hace otra cosa (pegar, guardar, imprimir). Python no construye
+verifica (tampoco escribe), Ctrl+D simula y Ctrl+Intro corre, tras confirmar. «Simular» y «Correr» llevan en su
+texto el nombre de la copia sobre la que actúan, para que nunca dependan de una selección que no se ve. Ningún
+atajo pisa uno que en cualquier otro programa hace otra cosa (pegar, guardar, imprimir). Python no construye
 interfaz: el QML pinta y pide.
 """
 
@@ -58,17 +59,28 @@ class Interfaz(QObject):
         self.pedir.emit(nombre, {})
 
 
+TERMINAL = ("Lo mismo sin la ventana, desde la terminal:",
+            "  bin/respaldar.sh verificar          # qué corre y qué no; sale 2 si algo dejó de correr",
+            "  bin/respaldar.sh datos              # lo que lee esta ventana, en JSON",
+            "  bin/respaldar.sh --dry-run espejo   # qué copiaría y qué rotaría, sin escribir",
+            "  bin/respaldar.sh espejo             # la copia de verdad")
+
+
 def construir(app: Aplicacion) -> dict:
     """Crea el controlador y las acciones, y los expone al QML. Devuelve lo creado (para las pruebas)."""
     consola = Consola()
     tareas = Tareas(consola, errores=app.errores)
     interfaz = Interfaz()
     panel = Panel(tareas, consola, errores=app.errores)
-    # los avisos sin decisión van a las notificaciones de KDE, nunca a una franja dentro de la ventana
-    panel.aviso.connect(lambda titulo, cuerpo: app.notificador.notificar(f"{titulo}\n{cuerpo}", "warn"))
+    # `panel.aviso` lo atiende Main.qml: con la ventana delante lo dice la barra de estado, y con la ventana detrás
+    # va a las notificaciones de KDE. Nunca a una franja dentro de la ventana.
 
     acciones = Acciones()
-    acciones.estandar(NOMBRE, paneles=False, atajos={"ventana.pantalla_completa": "F11"})
+    acciones.estandar(NOMBRE, atajos={"ventana.pantalla_completa": "Ctrl+Shift+F", "ventana.detalles": "F11"})
+    # Esta ventana no tiene panel de navegación ni diálogo de ajustes: una orden que no hace nada no se ofrece.
+    for sobra in ("ventana.navegacion", "app.ajustes"):
+        acciones.fijar_atajo(sobra, "")
+        acciones.accion(sobra).visible = False
 
     acciones.registrar("estado.actualizar", "&Mirar los respaldos", "view-refresh", "F5", "Respaldos",
                        al_disparar=lambda *_: panel.actualizar(),
@@ -76,18 +88,40 @@ def construir(app: Aplicacion) -> dict:
     acciones.registrar("estado.verificar", "&Verificar", "dialog-ok-apply", "Ctrl+Shift+R", "Respaldos",
                        al_disparar=lambda *_: panel.verificar(),
                        descripcion="Corre «respaldar.sh verificar»: no escribe, y dice si algún respaldo dejó de correr")
-    acciones.registrar("copia.simular", "&Simular la copia elegida", "view-preview", "Ctrl+D", "Respaldos",
+    acciones.registrar("copia.simular", "&Simular", "view-preview", "Ctrl+D", "Respaldos",
                        al_disparar=lambda *_: panel.correr(False),
                        descripcion="Dice qué copiaría y qué rotaría, sin escribir, sin borrar y sin sellar")
-    acciones.registrar("copia.correr", "&Correr la copia elegida…", "document-save", "Ctrl+Return", "Respaldos",
+    acciones.registrar("copia.correr", "&Correr…", "document-save", "Ctrl+Return", "Respaldos",
                        al_disparar=lambda *_: interfaz.pedir.emit("confirmar_copia", {}),
                        descripcion="Corre la copia de verdad; pregunta antes", operacion="escritura")
-    acciones.registrar("papelera.abrir", "Abrir la &papelera del espejo", "folder-open", "Ctrl+Shift+O", "Ver",
+    for i, (vista, texto, icono, que) in enumerate((
+            ("copias", "&Copias", "drive-harddisk", "Cada copia con su sello, su edad y su próxima corrida"),
+            ("papelera", "&Papelera del espejo", "user-trash", "Qué apartó el espejo cada día y cuándo se borra"),
+            ("repos", "&Repos", "folder-git", "Qué repos no tienen remoto y si su bundle existe")), start=1):
+        acciones.registrar(f"vista.{vista}", texto, icono, f"Ctrl+{i}", "Ver", marcable=True, descripcion=que,
+                           al_disparar=lambda *_, v=vista: interfaz.pedir.emit("vista", {"nombre": v}))
+    acciones.registrar("papelera.abrir", "Abrir la &papelera en el gestor de archivos", "folder-open",
+                       "Ctrl+Shift+O", "Archivo",
                        al_disparar=lambda *_: interfaz.pedir.emit("abrir_papelera", {}),
-                       descripcion="Abre en el gestor de archivos la papelera del espejo, en el SSD")
-    acciones.registrar("estado.terminal", "Lo mismo sin la &ventana", "utilities-terminal", "Ctrl+T", "Ver",
-                       al_disparar=lambda *_: interfaz.pedir.emit("ayuda_terminal", {}),
-                       descripcion="Qué orden escribir para hacer esto mismo desde la terminal")
+                       descripcion="Abre en el gestor de archivos la papelera del espejo, en el disco")
+
+    def terminal(*_) -> None:
+        for linea in TERMINAL:
+            consola.escribir(linea, "info")
+        panel.salidaInteresa.emit()          # se escribe en la salida, de donde se puede copiar, y se abre
+    acciones.registrar("estado.terminal", "Lo mismo sin la &ventana", "utilities-terminal", "Ctrl+T",
+                       "Herramientas", al_disparar=terminal,
+                       descripcion="Escribe en la salida qué orden hace esto mismo desde la terminal")
+
+    acciones.definir_menus([
+        ("&Archivo", ["papelera.abrir", "|", "app.salir"]),
+        ("&Respaldos", ["estado.actualizar", "estado.verificar", "|", "copia.simular", "copia.correr"]),
+        ("&Ver", ["vista.copias", "vista.papelera", "vista.repos", "|", "ventana.detalles", "ventana.inferior",
+                  "|", "ventana.pantalla_completa"]),
+        ("&Herramientas", ["ventana.paleta", "estado.terminal"]),
+        ("A&yuda", ["app.acerca"]),
+    ])
+    acciones.definir_barra(["estado.actualizar", "estado.verificar", "|", "copia.simular", "copia.correr"])
 
     def estado() -> None:
         libre = not tareas.activa
@@ -98,6 +132,11 @@ def construir(app: Aplicacion) -> dict:
         acciones.habilitar("copia.simular", libre and panel.hayDatos and panel.ordenSePuedeCorrer)
         acciones.habilitar("copia.correr", libre and panel.hayDatos and panel.ordenSePuedeCorrer)
         acciones.habilitar("papelera.abrir", panel.hayDatos and panel.montada)
+        # el nombre de la copia va en la orden: en el menú, la barra y la paleta se lee sobre qué actúa
+        acciones.accion("copia.simular").texto = f"&Simular «{panel.orden}»"
+        acciones.accion("copia.correr").texto = f"&Correr «{panel.orden}»…"
+        for vista in ("copias", "papelera", "repos"):
+            acciones.marcar(f"vista.{vista}", panel.vista == vista)
     tareas.cambiada.connect(estado)
     panel.cambiado.connect(estado)
     estado()
