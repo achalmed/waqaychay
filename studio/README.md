@@ -23,32 +23,28 @@ remoto y si hay copia fuera de casa. Debajo, tres vistas:
 | **Papelera** (`Ctrl+2`) | qué hay en la papelera del espejo, cuánto ocupa cada día y cuándo lo borra la próxima corrida de `espejo` |
 | **Repos** (`Ctrl+3`) | qué repos no tienen remoto —los que `respaldar.sh git` empaqueta en bundles— y si su bundle existe; sin remoto y sin bundle, de ese repo no hay copia en ninguna parte |
 
-**Una copia y su timer son una sola fila.** Hasta el 2026-12-24 eran dos vistas, «Copias» y «Tareas», y había que
-cruzarlas a ojo para ver el caso que más importa: un sello al día cuyo timer está deshabilitado. Ahora el estado
-de la fila es el **peor** de los dos niveles que da el contrato —como `verificar`, que sale con el peor—, y lo que
-systemd reporta se dice en palabras («en marcha», «deshabilitado», «enmascarado»), no como
-`enabled/active`. A la derecha, el **panel de detalle** (`F11`) de la copia elegida: sello, plazos, próxima
-corrida, calendario, timer, último disparo, cuántas veces la saltó systemd y por qué, y los botones de simular y
-correr. En la Papelera y en los Repos, simular y correr actúan sobre quien hace ese trabajo (`espejo` rota la
-papelera; `git` hace los bundles) y **la orden lleva el nombre de la copia** en la barra, el menú y la paleta.
+**Una copia y su timer son una sola fila.** Antes eran dos vistas y había que cruzarlas a ojo para ver el caso que
+más importa: un sello al día cuyo timer está deshabilitado. El estado de la fila es el **peor** de los dos niveles
+del contrato —como `verificar`—, y lo de systemd se dice en palabras («en marcha», «deshabilitado»), no como
+`enabled/active`. A la derecha, el **panel de detalle** (`F11`): sello, plazos, próxima corrida, calendario, timer,
+último disparo, el porqué del guion y los botones de simular y correr. En la Papelera y en los Repos, esos botones
+actúan sobre quien hace ese trabajo (`espejo` rota la papelera; `git` hace los bundles) y **la orden lleva el
+nombre de la copia** en la barra, el menú y la paleta.
 
-**Que no hay ninguna copia fuera de casa** es la quinta cifra, siempre a la vista. Es un riesgo aceptado por el
-autor (apagó la copia 3a el 2026-12-07), no un error, así que se dice como aviso y no en rojo de fallo; pero se
-dice, porque callarlo sería esconderlo. Las dos copias de la nube salen **apagadas**, que es lo que son: no se
-corren desde aquí.
+**Que no hay ninguna copia fuera de casa** es la quinta cifra, siempre a la vista: un riesgo aceptado por el autor
+(apagó la copia 3a el 2026-12-07), dicho como aviso y no como fallo. Las dos copias de la nube salen **apagadas** y
+no se corren desde aquí.
 
-**Ningún aviso va en una franja dentro de la ventana.** Lo que pide atención ya está en su fila y en su cifra; si
+**Ningún aviso va en una franja dentro de la ventana.** Lo que pide atención está en su fila y en su cifra; si
 cambia con la ventana detrás, va además a la **notificación de KDE**, una vez. El resultado de `verificar` va a la
-barra de estado diciendo **qué** avisa («Verificado con avisos: manifiesto hace 35 d»). Mirar los respaldos no abre
-el panel inferior; se abre cuando lo pedido es leer la salida: una simulación, una copia o un fallo.
+barra de estado diciendo **qué** avisa («Verificado con avisos: manifiesto hace 35 d»). El panel inferior solo se
+abre cuando lo pedido es leer la salida: una simulación, una copia o un fallo.
 
-**Poco texto.** La ventana dice el dato y el nombre; la explicación está en este archivo y en la ayuda emergente.
-Los estados vacíos son una línea y una acción, los rótulos tienen de una a tres palabras y el texto no se pinta con
-el color de un nivel (en Lliphi Claro el naranja de aviso da 2,83:1 sobre el fondo): el nivel lo dicen la píldora,
-la barra y la palabra. `tests/test_ventana.py::PocoTexto` lo vigila.
-
-**Estrecha.** A 1024 × 640 caben las cinco cifras en un renglón y las seis copias sin desplazar. Por debajo de
-900 px el marco pasa el detalle a un cajón sobre la lista: ahí arranca cerrado y lo abre elegir una copia o `F11`.
+**Poco texto.** La ventana dice el dato y el nombre; la explicación está aquí y en la ayuda emergente. Estados
+vacíos de una línea y una acción, rótulos de una a tres palabras y ningún texto pintado con el color de un nivel
+(el naranja de aviso da 2,83:1 en Lliphi Claro): lo dicen la píldora, la barra y la palabra. Lo vigila la clase
+`PocoTexto` de `tests/test_ventana.py`. A 1024 × 640 caben las cinco cifras en un renglón y las seis copias; por
+debajo de 900 px el detalle es un cajón sobre la lista, que arranca cerrado y abre elegir una copia o `F11`.
 
 ## La ventana no reimplementa nada
 
@@ -116,10 +112,8 @@ Corre con el Python del sistema (`/usr/bin/python3`), el único cuyo Qt carga lo
 PySide6 de un entorno de pip o de conda no sirve. `gui_comun` entra como paquete de pip (`pip install
 gui-comun`) y, en el espacio de trabajo, se encuentra el repo `gui-comun/` subiendo carpetas.
 
-**La ventana real no se captura**: enseña las rutas, los repos y la papelera del autor, y este repo es público.
-Para enseñarla —en un README, en un informe, en una prueba— se usa la muestra: `muestra.py` no nombra nada de
-nadie y su motor de pega no copia, no borra y no sella aunque se pulse «Correr». Una captura con `--simular` o con el diálogo de error
-enseña la ruta del motor de pega, que cuelga de la caché del usuario: esa no se guarda en ningún documento.
-
-`tests/test_ventana.py` abre una ventana sin pantalla por prueba: con la máquina cargada la suite entera pasa de
-los cuatro minutos. Se corre en segundo plano; no se recorta.
+**La ventana real no se captura**: enseña las rutas, los repos y la papelera del autor, y este repo es público. Se
+enseña la muestra: `muestra.py` no nombra nada de nadie y su motor de pega no copia, no borra y no sella aunque se
+pulse «Correr». Una captura con `--simular` o con el diálogo de error enseña la ruta del motor de pega, que cuelga
+de la caché del usuario: esa no se guarda. `tests/test_ventana.py` abre una ventana sin pantalla por prueba: con la
+máquina cargada la suite pasa de los cuatro minutos; se corre en segundo plano y no se recorta.
