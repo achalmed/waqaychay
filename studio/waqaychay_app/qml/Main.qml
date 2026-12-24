@@ -51,6 +51,7 @@ VentanaStudio {
     // copia (o F11). Al ensanchar vuelve a como estaba.
     property bool detallesAncha: true
     function acomodarDetalles() {
+        if (typeof detallesAbiertosAlEstrechar !== "undefined") return       // gui-comun 4.7 ya lo hace
         if (estrecha) { detallesAncha = mostrarDetalles; mostrarDetalles = false }
         else mostrarDetalles = detallesAncha
     }
