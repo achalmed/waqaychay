@@ -49,6 +49,12 @@ Guía para el asistente. Rige la del raíz (`~/Documents/CLAUDE.md`); aquí solo
   `estado_sello`) a propósito. Al tocar `verificar`, córralo antes y después y compare la salida; `tests/test_datos.py`
   lo vigila. Subir la `version` del JSON obliga a subir `VERSION_CONTRATO` en
   `studio/waqaychay_app/services/motor.py`.
+- **La ventana real no se captura ni se lee: se enseña y se prueba sobre la muestra** (`studio/muestra.py`, datos
+  inventados y un `respaldar.sh` de pega que no copia aunque se pulse «Correr»; `studio/capturar.py` la fotografía y
+  `tests/test_ventana.py` la pulsa). Si `datos` gana un campo, **la muestra lo gana en el mismo commit**.
+- **Una copia y su timer son una sola fila**: el estado es el peor de los dos niveles del contrato y, a igual
+  gravedad, se nombra el timer. No se vuelva a separar en «Copias» y «Tareas»: el caso que importa —sello al día,
+  timer deshabilitado— solo se veía cruzando las dos.
 - **Solo borra en la rotación declarada y dentro de la sede.** `borrar_rotado()` se niega a borrar fuera de
   `$RESPALDOS_DIR` o fuera de una rotación nombrada. Esa guarda no se relaja ni se rodea.
 - **El espejo es la imagen fiel de `$HOME`**: cada origen va a `espejo/home/<su ruta relativa a $HOME>`, calculada,
