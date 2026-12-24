@@ -61,7 +61,8 @@ class Panel(QObject):
 
     cambiado = Signal()
     aviso = Signal(str, str)              # título, cuerpo: va a las notificaciones de KDE, no a una franja
-    verificado = Signal(int)              # la salida de `verificar`: 0 en pie · 1 con avisos · 2 algo no corre
+    verificado = Signal(int, str)         # la salida de `verificar` (0 · 1 · 2) y qué significa, ya releídos los datos
+    salidaInteresa = Signal()             # empezó algo cuya salida hay que leer (una copia, una simulación, un fallo)
 
     def __init__(self, tareas, consola, errores=None, parent=None):
         super().__init__(parent)
@@ -72,6 +73,7 @@ class Panel(QObject):
         self._error = ""
         self._cargando = False
         self._orden = "espejo"            # la copia elegida en la vista Copias
+        self._verificacion: int | None = None      # el código de un `verificar` que espera a que se relean los datos
         self._copias = ModeloLista(ROLES_COPIA)
         self._unidades = ModeloLista(ROLES_UNIDAD)
         self._papelera = ModeloLista(ROLES_PAPELERA)
@@ -303,6 +305,7 @@ class Panel(QObject):
             self.cambiado.emit()
             return
         nombre = f"Copia «{self._orden}»" if aplicar else f"Simulando «{self._orden}»"
+        self.salidaInteresa.emit()        # lo que se pidió es leer esa salida: el panel inferior se abre para esto
         self._tareas.proceso(nombre, ["bash", str(motor.PROGRAMA), *argumentos],
                              operacion="escritura" if aplicar else "lectura",
                              al_terminar=lambda *_: self.actualizar())
@@ -322,16 +325,45 @@ class Panel(QObject):
 
     # --- interno ------------------------------------------------------------
     def _tras_verificar(self, codigo=0, *_) -> None:
-        """Las tres salidas de `verificar`, dichas como son. El 2 va al diálogo de errores con su salida."""
-        if codigo == 2 and self._errores is not None:
-            self._errores.presentar(
-                "Hay respaldos que no están corriendo",
-                causa="«respaldar.sh verificar» salió 2: una unidad apunta a un ejecutable que no existe, "
-                      "su timer no va a disparar, o un sello está vencido.",
-                recurso=str(motor.PROGRAMA),
-                accion="Lea la salida en el panel inferior y corrija la unidad; después «respaldar.sh instalar --aplicar».")
-        self.verificado.emit(int(codigo))
+        """Las tres salidas de `verificar`, dichas como son. El 2 va al diálogo de errores con su salida.
+
+        Lo que la ventana dice del resultado espera a que se relean los datos (`_recibir`): así el texto nombra qué
+        avisa, en vez de mandar a leer la salida cada vez."""
+        codigo = int(codigo)
+        if codigo == 2:
+            self.salidaInteresa.emit()
+            if self._errores is not None:
+                self._errores.presentar(
+                    "Hay respaldos que no están corriendo",
+                    causa="«respaldar.sh verificar» salió 2: una unidad apunta a un ejecutable que no existe, "
+                          "su timer no va a disparar, o un sello está vencido.",
+                    recurso=str(motor.PROGRAMA),
+                    accion="Lea la salida en el panel inferior y corrija la unidad; después «respaldar.sh instalar --aplicar».")
+        self._verificacion = codigo
         self.actualizar()
+
+    def resumen_verificacion(self, codigo: int) -> str:
+        """Qué significa la salida de `verificar`, en una línea y con los datos recién leídos.
+
+        `verificar` sale 1 SIEMPRE mientras la copia en la nube esté apagada, y un «hay avisos, lea la salida» que
+        aparece en cada verificación termina por no leerse: justo cómo se pierde el aviso que importa. Por eso se
+        distingue el aviso conocido (no hay copia fuera de casa, un riesgo que el autor aceptó) de uno nuevo, que se
+        nombra. No es un segundo veredicto: los niveles son los del contrato, que salen de las mismas funciones que
+        `verificar`."""
+        if codigo == 0:
+            return "Verificado: las seis unidades en pie y ningún sello vencido"
+        if codigo == 2:
+            return "Verificado: hay respaldos que no están corriendo"
+        e = self._estado
+        nuevos = []
+        if e:
+            nuevos += [f"{c.orden} {edad_legible(c.edad_horas)}" for c in e.copias_con_problema]
+            nuevos += [f"{u.nombre}: {u.motivo}" for u in e.unidades_con_problema]
+        if nuevos:
+            return "Verificado con avisos: " + " · ".join(nuevos)
+        if e and not e.copia_fuera:
+            return "Verificado: nada roto; sigue sin haber copia fuera de casa"
+        return "Verificado: nada roto, con avisos en la salida"
 
     def _copia(self, orden: str) -> motor.Copia | None:
         if not self._estado:
@@ -348,6 +380,9 @@ class Panel(QObject):
             self._volcar()
             self._avisar_si_hace_falta()
         self.cambiado.emit()
+        if self._verificacion is not None:
+            codigo, self._verificacion = self._verificacion, None
+            self.verificado.emit(codigo, self.resumen_verificacion(codigo))
 
     def _volcar(self) -> None:
         e = self._estado

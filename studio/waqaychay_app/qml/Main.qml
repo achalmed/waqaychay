@@ -35,7 +35,9 @@ VentanaStudio {
     descripcion: descripcionStudio
     autor: "Edison Achalma (@achalmed)"
     claveAjustes: "ventana"
-    abrirInferiorAlEmpezarTarea: true
+    // Mirar los respaldos (F5, y al abrir) no abre la salida: es una línea y se comía un cuarto de la ventana.
+    // El panel inferior se abre cuando lo que se pidió es leerlo: una simulación, una copia o un fallo.
+    abrirInferiorAlEmpezarTarea: false
     resumen: panel.cargando ? "mirando los respaldos…"
                             : (panel.hayDatos ? "leído " + panel.generado : "sin datos todavía")
     contexto: panel.hayDatos ? panel.resumenSede : ""
@@ -71,14 +73,16 @@ VentanaStudio {
         }
     }
 
-    // Las tres salidas de `verificar` no son «bien» y «mal»: 1 es «nada roto, pero lea los avisos», y hoy sale 1
-    // siempre porque avisa de que no hay copia fuera de casa. El 2 ya lo presentó el controlador como error.
+    // Lo que salió de `verificar` se dice en la barra de estado, ya con los datos releídos: qué avisa, no «lea la
+    // salida». Sale 1 siempre mientras la nube esté apagada, y un aviso que aparece cada vez deja de leerse. El 2 ya
+    // lo presentó el controlador como error. La salida entera queda a un clic.
     Connections {
         target: ventana.panel
-        function onVerificado(codigo) {
-            if (codigo === 0) ventana.mensajes.mostrar("Las seis unidades en pie y ningún sello vencido", "positivo")
-            else if (codigo === 1) ventana.mensajes.mostrar("Nada roto, pero hay avisos: léalos en la salida", "aviso")
+        function onVerificado(codigo, texto) {
+            ventana.mensajes.mostrarPista(texto, codigo === 0 ? null
+                : { texto: "Ver la salida", icono: "utilities-terminal", ejecutar: () => ventana.mostrarInferior = true })
         }
+        function onSalidaInteresa() { ventana.mostrarInferior = true }
     }
 
     // ------------------------------------------------------------------ qué mirar

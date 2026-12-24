@@ -5,8 +5,9 @@ Cuatro vistas, a propósito, porque son las cuatro preguntas que el autor pidió
 y que hoy solo se contestan leyendo registros: qué copia está al día, qué hizo cada timer y cuándo (y si
 systemd la **saltó** sin dar fallo), qué hay en la papelera y cuándo rota, y qué repos no tienen remoto.
 
-Toda operación existe una sola vez, aquí, en `Acciones`, con su estado. F5 relee (solo lee), Ctrl+V
-verifica (tampoco escribe) y Ctrl+Intro corre la copia elegida, tras confirmar. Python no construye
+Toda operación existe una sola vez, aquí, en `Acciones`, con su estado. F5 relee (solo lee), Ctrl+Mayús+R
+verifica (tampoco escribe), Ctrl+D simula y Ctrl+Intro corre la copia elegida, tras confirmar. Ningún atajo pisa
+uno que en cualquier otro programa hace otra cosa (pegar, guardar, imprimir). Python no construye
 interfaz: el QML pinta y pide.
 """
 
@@ -72,16 +73,16 @@ def construir(app: Aplicacion) -> dict:
     acciones.registrar("estado.actualizar", "&Mirar los respaldos", "view-refresh", "F5", "Respaldos",
                        al_disparar=lambda *_: panel.actualizar(),
                        descripcion="Relee los sellos, el estado de los seis timers, la papelera y los repos")
-    acciones.registrar("estado.verificar", "&Verificar", "dialog-ok-apply", "Ctrl+V", "Respaldos",
+    acciones.registrar("estado.verificar", "&Verificar", "dialog-ok-apply", "Ctrl+Shift+R", "Respaldos",
                        al_disparar=lambda *_: panel.verificar(),
                        descripcion="Corre «respaldar.sh verificar»: no escribe, y dice si algún respaldo dejó de correr")
-    acciones.registrar("copia.simular", "&Simular la copia elegida", "view-preview", "Ctrl+S", "Respaldos",
+    acciones.registrar("copia.simular", "&Simular la copia elegida", "view-preview", "Ctrl+D", "Respaldos",
                        al_disparar=lambda *_: panel.correr(False),
                        descripcion="Dice qué copiaría y qué rotaría, sin escribir, sin borrar y sin sellar")
     acciones.registrar("copia.correr", "&Correr la copia elegida…", "document-save", "Ctrl+Return", "Respaldos",
                        al_disparar=lambda *_: interfaz.pedir.emit("confirmar_copia", {}),
                        descripcion="Corre la copia de verdad; pregunta antes", operacion="escritura")
-    acciones.registrar("papelera.abrir", "Abrir la &papelera del espejo", "folder-open", "Ctrl+P", "Ver",
+    acciones.registrar("papelera.abrir", "Abrir la &papelera del espejo", "folder-open", "Ctrl+Shift+O", "Ver",
                        al_disparar=lambda *_: interfaz.pedir.emit("abrir_papelera", {}),
                        descripcion="Abre en el gestor de archivos la papelera del espejo, en el SSD")
     acciones.registrar("estado.terminal", "Lo mismo sin la &ventana", "utilities-terminal", "Ctrl+T", "Ver",

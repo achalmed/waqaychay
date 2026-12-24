@@ -45,12 +45,13 @@ ColumnLayout {
                 id: fila
                 required property var model
                 required property int index
-                // Sobre el resaltado, el texto del tema deja de leerse: el secundario pasa al de la selección
-                // con menos opacidad, en vez de quedarse en el gris de «deshabilitado» sobre fondo de acento.
-                readonly property color colorSecundario: highlighted ? Kirigami.Theme.highlightedTextColor
-                                                                     : Kirigami.Theme.disabledTextColor
+                // La elegida lleva el tinte con marca de la familia (FondoSeleccion), no el bloque lleno del acento:
+                // el texto y las píldoras conservan su color y se leen igual en claro y en oscuro.
+                readonly property bool elegida: model.orden === raiz.panel.orden
+                readonly property color colorSecundario: Kirigami.Theme.disabledTextColor
                 width: ListView.view.width
-                highlighted: model.orden === raiz.panel.orden
+                highlighted: false
+                background: FondoSeleccion { elegida: fila.elegida; sobre: fila.hovered; pulsada: fila.pressed; foco: fila.visualFocus }
                 Accessible.name: model.orden + ": " + model.edad
                 onClicked: raiz.panel.elegirOrden(model.orden)
                 contentItem: ColumnLayout {
@@ -78,13 +79,12 @@ ColumnLayout {
                             Layout.fillWidth: true
                             elide: Text.ElideRight
                             color: fila.colorSecundario
-                            opacity: fila.highlighted ? 0.85 : 1
                             text: model.apagada ? model.unidad : model.ultimo + " · " + model.unidad
                         }
                         QQC2.Label {
                             visible: model.saltadas > 0
                             text: "saltada " + model.saltadas + "×"
-                            color: fila.highlighted ? Kirigami.Theme.highlightedTextColor : Kirigami.Theme.neutralTextColor
+                            color: Kirigami.Theme.neutralTextColor
                         }
                     }
                     QQC2.Label {
@@ -92,9 +92,8 @@ ColumnLayout {
                         visible: model.porque !== ""
                         wrapMode: Text.WordWrap
                         font: Kirigami.Theme.smallFont
-                        color: fila.highlighted ? Kirigami.Theme.highlightedTextColor
-                                                : (model.nivel === "negativo" ? Kirigami.Theme.negativeTextColor
-                                                                              : Kirigami.Theme.disabledTextColor)
+                        color: model.nivel === "negativo" ? Kirigami.Theme.negativeTextColor
+                                                          : Kirigami.Theme.disabledTextColor
                         text: model.porque
                     }
                     QQC2.Label {
@@ -102,7 +101,6 @@ ColumnLayout {
                         visible: model.orden === raiz.panel.orden && !model.apagada
                         font: Kirigami.Theme.smallFont
                         color: fila.colorSecundario
-                        opacity: fila.highlighted ? 0.85 : 1
                         text: model.umbral
                     }
                 }
