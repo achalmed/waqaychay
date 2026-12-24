@@ -15,8 +15,7 @@ ColumnLayout {
     required property var panel
     readonly property real anchoCarpeta: Kirigami.Units.gridUnit * 8
     readonly property real anchoTamano: Kirigami.Units.gridUnit * 6
-    readonly property real anchoEdad: Kirigami.Units.gridUnit * 7
-    readonly property real anchoRota: Kirigami.Units.gridUnit * 13
+    readonly property real anchoRota: Kirigami.Units.gridUnit * 11
     readonly property bool vacia: raiz.panel.nPapelera === 0
     spacing: 0
 
@@ -34,10 +33,10 @@ ColumnLayout {
         Layout.topMargin: Diseno.ajustado
         Layout.bottomMargin: Diseno.ajustado
         spacing: Diseno.separacion
-        Cabecera { text: "Carpeta del día"; Layout.preferredWidth: raiz.anchoCarpeta }
-        Cabecera { text: "Tamaño"; horizontalAlignment: Text.AlignRight; Layout.preferredWidth: raiz.anchoTamano }
-        Cabecera { text: "Edad, hasta los " + raiz.panel.papeleraDias + " días del plazo"; Layout.fillWidth: true }
-        Cabecera { text: "Rotación"; Layout.preferredWidth: raiz.anchoRota }
+        Cabecera { text: "Carpeta"; Layout.preferredWidth: raiz.anchoCarpeta; Layout.minimumWidth: raiz.anchoCarpeta }
+        Cabecera { text: "Tamaño"; horizontalAlignment: Text.AlignRight; Layout.preferredWidth: raiz.anchoTamano; Layout.minimumWidth: raiz.anchoTamano }
+        Cabecera { text: "Plazo de " + raiz.panel.papeleraDias + " días"; Layout.fillWidth: true }
+        Cabecera { text: "Rotación"; Layout.preferredWidth: raiz.anchoRota; Layout.minimumWidth: raiz.anchoRota }
     }
     Kirigami.Separator { Layout.fillWidth: true; visible: !raiz.vacia }
 
@@ -73,21 +72,16 @@ ColumnLayout {
                 contentItem: RowLayout {
                     spacing: Diseno.separacion
                     QQC2.Label {
+                        Layout.leftMargin: Diseno.ajustado
                         text: model.fecha                 // el nombre de la carpeta, tal cual está en el disco
                         font: Kirigami.Theme.fixedWidthFont
-                        Layout.preferredWidth: raiz.anchoCarpeta
+                        Layout.preferredWidth: raiz.anchoCarpeta; Layout.minimumWidth: raiz.anchoCarpeta
                     }
                     QQC2.Label {
                         text: model.tamano
                         font.features: { "tnum": 1 }
                         horizontalAlignment: Text.AlignRight
-                        Layout.preferredWidth: raiz.anchoTamano
-                    }
-                    QQC2.Label {
-                        text: model.edad
-                        font.features: { "tnum": 1 }
-                        color: Kirigami.Theme.disabledTextColor
-                        Layout.preferredWidth: raiz.anchoEdad
+                        Layout.preferredWidth: raiz.anchoTamano; Layout.minimumWidth: raiz.anchoTamano
                     }
                     BarraMedida {
                         Layout.fillWidth: true
@@ -95,15 +89,11 @@ ColumnLayout {
                         nivel: model.nivel
                         descripcion: "Edad de la carpeta " + model.fecha + " frente al plazo"
                     }
-                    Item {
-                        Layout.preferredWidth: raiz.anchoRota
-                        implicitHeight: marca.implicitHeight
-                        EtiquetaNivel {
-                            id: marca
-                            anchors.verticalCenter: parent.verticalCenter
-                            nivel: model.nivel
-                            text: model.rota
-                        }
+                    QQC2.Label {
+                        text: model.rota
+                        color: model.rotaYa ? Kirigami.Theme.textColor : Kirigami.Theme.disabledTextColor
+                        Layout.preferredWidth: raiz.anchoRota; Layout.minimumWidth: raiz.anchoRota
+                        elide: Text.ElideRight
                     }
                 }
             }
@@ -120,15 +110,10 @@ ColumnLayout {
             anchors.centerIn: parent
             width: Math.min(parent.width - Diseno.holgado * 2, Diseno.anchoLectura)
             icon.name: raiz.panel.montada ? "user-trash" : "drive-removable-media"
-            text: raiz.panel.montada ? "La papelera del espejo está vacía" : "El disco de respaldos no está puesto"
-            explanation: raiz.panel.montada
-                ? "Cuando el espejo sobrescriba o quite un archivo, la versión anterior quedará aquí "
-                  + raiz.panel.papeleraDias + " días, en una carpeta por día."
-                : "Sin el disco no se pueden mirar la papelera ni los bundles. Los sellos sí: el programa los guarda "
-                  + "fuera del disco a propósito, para que «¿está al día?» tenga respuesta aunque no esté puesto."
+            text: raiz.panel.montada ? "La papelera está vacía" : "El disco de respaldos no está puesto"
             helpfulAction: Kirigami.Action {
                 icon.name: "view-refresh"
-                text: raiz.panel.montada ? "Mirar otra vez" : "Ya lo puse: mirar otra vez"
+                text: "Mirar otra vez"
                 enabled: !raiz.panel.cargando
                 onTriggered: raiz.panel.actualizar()
             }

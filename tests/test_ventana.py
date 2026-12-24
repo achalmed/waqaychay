@@ -10,6 +10,7 @@ from __future__ import annotations
 
 import json
 import os
+import re
 import shutil
 import subprocess
 import sys
@@ -20,6 +21,8 @@ from pathlib import Path
 REPO = Path(__file__).resolve().parents[1]
 STUDIO = REPO / "studio"
 sys.path.insert(0, str(STUDIO))
+
+import muestra  # noqa: E402
 
 PRELUDIO = '''
 import json, os, sys
@@ -194,10 +197,10 @@ informe["detalle"] = panel.detalle
         self.assertEqual(filas["espejo"]["calendario"], "cada día a las 05:00")
         self.assertNotEqual(filas["espejo"]["proxima"], "—")
         self.assertEqual(filas["manifiesto"]["estado"], "con aviso")
-        self.assertIn("systemd la saltó 3 veces", filas["manifiesto"]["saltadasTexto"])
+        self.assertEqual(filas["manifiesto"]["nota"], "saltada 3 veces: el disco no estaba puesto")
         self.assertEqual(filas["nube"]["estado"], "apagada")
         self.assertEqual(filas["nube"]["proxima"], "—")
-        self.assertEqual(filas["nube"]["timer"], "apagada a propósito")
+        self.assertEqual(filas["nube"]["timer"], "apagado")
         for f in filas.values():                       # el lector de pantalla oye la fila entera de una vez
             self.assertTrue(f["accesible"].startswith(f["orden"] + ": " + f["estado"]), f["accesible"])
         self.assertEqual(i["detalle"]["orden"], "espejo")
@@ -209,10 +212,9 @@ informe["espejo"] = panel.copias.fila(0)
 informe["n"] = panel.nCopiasConProblema
 informe["cifra"] = panel.indicadores[0]
 ''', caso="rota")
-        self.assertEqual(i["espejo"]["estado"], "timer parado")
+        self.assertEqual(i["espejo"]["estado"], "timer deshabilitado")
         self.assertEqual(i["espejo"]["nivel"], "negativo")
         self.assertFalse(i["espejo"]["alDia"])
-        self.assertIn("deshabilitada", i["espejo"]["porque"])
         self.assertGreaterEqual(i["n"], 1)
         self.assertEqual(i["cifra"]["nivel"], "negativo")
         self.assertIn("espejo", i["cifra"]["detalle"])
@@ -249,7 +251,6 @@ def textos():
     return [panel.orden, acciones.accion("copia.simular").texto, acciones.accion("copia.correr").texto]
 panel.elegirOrden("manifiesto"); informe["copias"] = textos()
 acciones.ejecutar("vista.papelera"); informe["papelera"] = textos()
-informe["nota"] = panel.notaDeVista
 acciones.ejecutar("vista.repos"); informe["repos"] = textos()
 acciones.ejecutar("copia.simular"); quieta(); pasar()
 informe["llamadas"] = llamadas()
@@ -260,7 +261,6 @@ informe["marcada"] = [n for n in ("vista.copias", "vista.papelera", "vista.repos
         self.assertIn("«manifiesto»", i["copias"][1]); self.assertIn("«manifiesto»", i["copias"][2])
         self.assertEqual(i["papelera"][0], "espejo")
         self.assertIn("«espejo»", i["papelera"][1])
-        self.assertIn("espejo", i["nota"])
         self.assertEqual(i["repos"][0], "git")
         self.assertIn("--dry-run --forzar git", i["llamadas"])
         self.assertEqual(i["vuelta"][0], "manifiesto")                # la elegida en la lista no se pierde
@@ -279,15 +279,14 @@ informe["vista"] = [raiz.property("vista"), panel.vista]
 acciones.ejecutar("vista.papelera"); pasar()
 v = hijo("papeleraVacia")
 informe["vacia"] = [v.property("visible"), v.property("text"), v.property("explanation")]
-informe["conteo"] = hijo("conteo").property("text")
 informe["abrir"] = acciones.accion("papelera.abrir").habilitada
 informe["contexto"] = raiz.property("contexto")
 ''', caso="sin_disco")
         self.assertTrue(i["vacia"][0])
         self.assertIn("disco", (i["vacia"][1] + " " + i["vacia"][2]).lower())
-        self.assertEqual(i["conteo"], "sin el disco puesto")
+        self.assertEqual(i["vacia"][2], "")                           # una línea y una acción, sin párrafo
         self.assertFalse(i["abrir"])
-        self.assertIn("no está puesto", i["contexto"])
+        self.assertTrue(i["contexto"].startswith("sin disco en "))
 
     def test_recien_instalado_cada_vista_dice_que_falta(self):
         i = self.recorrer('''
@@ -301,7 +300,7 @@ informe["repos"] = [v.property("visible"), v.property("text") + " " + v.property
         self.assertIn("nunca corrió", i["copias"])
         self.assertTrue(i["papelera"])
         self.assertTrue(i["repos"][0])
-        self.assertIn("lista", i["repos"][1])
+        self.assertEqual(i["repos"][1].strip(), "Falta repos.txt en WAQAYCHAY_DATOS")
 
     def test_ningun_aviso_en_franja_dentro_de_la_ventana(self):
         """Los avisos sin decisión van a la notificación de KDE o a la barra de estado, no a una franja (R28)."""
@@ -320,7 +319,7 @@ informe["avisos"] = vistos
 ''')
         self.assertEqual(i["avisos"], [])              # el de arranque ya se dio; releer no lo vuelve a notificar
 
-    def test_con_la_ventana_delante_el_aviso_va_a_la_barra_de_estado(self):
+    def test_con_la_ventana_delante_el_aviso_no_va_a_kde_ni_se_repite(self):
         """R28: con la ventana en primer plano no se emite una notificación del sistema. Y nunca una franja."""
         fuente = (STUDIO / "waqaychay_app" / "qml" / "Main.qml").read_text(encoding="utf-8")
         self.assertIn("function onAviso", fuente)
@@ -338,7 +337,7 @@ informe["activa"] = raiz.property("active")
 ''')
         self.assertEqual(i["avisos"], [["systemd saltó una copia", "manifiesto: 3 veces", "manifiesto"]])
         if i["activa"]:
-            self.assertEqual(i["pista"], "systemd saltó una copia: manifiesto: 3 veces")
+            self.assertEqual(i["pista"], "")           # delante ya lo dicen la fila y la cifra: no se repite
 
     # --- accesibilidad y teclado ---------------------------------------------------------------------------------
     TECLAS = '''
@@ -403,16 +402,136 @@ informe["filas"] = [[f["nivel"], f["estado"], f["icono"]] for f in (panel.copias
 pasar(200)
 lista = hijo("listaCopias")
 informe["lista"] = [lista.property("width"), lista.property("height"), lista.property("contentHeight")]
-informe["tira"] = hijo("tira").property("height")
+informe["columnas"] = hijo("tira").property("columns")
+informe["detalles"] = raiz.property("mostrarDetalles")
 informe["ventana"] = [raiz.property("width"), raiz.property("height")]
 ''', ancho=1024, alto=640)
         self.assertEqual(i["ventana"], [1024, 640])
         ancho, alto, contenido = i["lista"]
         self.assertGreater(ancho, 400)
-        # Con el panel de detalle abierto las cifras bajan a dos renglones y la sexta copia pide desplazar unos
-        # píxeles: se alcanza con la rueda y con las flechas. Lo que no puede pasar es que la lista se quede en nada.
-        self.assertGreaterEqual(alto, contenido * 0.8, f"a 1024×640 la lista se queda en {alto} de {contenido}")
-        self.assertGreater(i["tira"], 0)
+        self.assertGreaterEqual(alto, contenido, f"a 1024×640 las seis copias no caben: {alto} de {contenido}")
+        self.assertEqual(i["columnas"], 5, "las cinco cifras no caben en un renglón a 1024 px con el detalle abierto")
+        self.assertTrue(i["detalles"])
+
+    def test_estrecha_el_detalle_no_tapa_la_lista(self):
+        """Por debajo de 900 px el marco pasa el detalle a un cajón sobre el centro: ahí arranca cerrado, lo abre
+        elegir una copia con el ratón y, al ensanchar, vuelve a como estaba."""
+        i = self.recorrer('''
+pasar(200)
+informe["estrecha"] = [raiz.property("estrecha"), raiz.property("mostrarDetalles")]
+lista = hijo("listaCopias")
+informe["lista"] = [lista.property("width"), lista.property("height"), lista.property("contentHeight")]
+raiz.setProperty("width", 1280); pasar(200)
+informe["ancha"] = [raiz.property("estrecha"), raiz.property("mostrarDetalles")]
+raiz.setProperty("width", 800); pasar(200)
+informe["de_vuelta"] = raiz.property("mostrarDetalles")
+''', ancho=800, alto=600)
+        self.assertEqual(i["estrecha"], [True, False])
+        ancho, alto, contenido = i["lista"]
+        self.assertGreater(ancho, 700)
+        self.assertGreaterEqual(alto, contenido)
+        self.assertEqual(i["ancha"], [False, True])
+        self.assertFalse(i["de_vuelta"])
+
+
+class PocoTexto(unittest.TestCase):
+    """Segunda ronda (2026-12-24): la ventana dice el dato y el nombre, no la explicación. Estas pruebas vigilan
+    que el texto retirado no vuelva y que lo visible siga siendo corto. La explicación vive en el README y en los
+    `ToolTip`; los nombres accesibles no se tocan."""
+
+    QML = sorted((STUDIO / "waqaychay_app" / "qml").rglob("*.qml"))
+    #: lo que se ve sin pasar el ratón; `descripcion`, `ayuda` y `Accessible.*` van a la ayuda emergente o al lector
+    VISIBLE = re.compile(r'^\s*(?:text|explanation|titulo|subtitulo|mensajeVacio|consecuencias|texto)\s*:\s*(.*)$')
+
+    def cadenas(self):
+        for f in self.QML:
+            for n, linea in enumerate(f.read_text(encoding="utf-8").splitlines(), 1):
+                if linea.lstrip().startswith("//"):
+                    continue
+                m = self.VISIBLE.match(linea.split(" //")[0])
+                if not m:
+                    for campo in re.findall(r'\b(?:text|texto)\s*:\s*("(?:[^"\\\\]|\\\\.)*")', linea):
+                        yield f.name, n, campo.strip('"')
+                    continue
+                for literal in re.findall(r'"((?:[^"\\\\]|\\\\.)*)"', m.group(1)):
+                    yield f.name, n, literal
+
+    def test_ningun_rotulo_del_qml_pasa_de_una_linea_corta(self):
+        vistas = list(self.cadenas())
+        self.assertGreater(len(vistas), 25, "el rastreo de cadenas dejó de encontrar los rótulos")
+        for archivo, n, texto in vistas:
+            self.assertLessEqual(len(texto), 60, f"{archivo}:{n} «{texto}»")
+
+    def test_los_textos_retirados_no_vuelven(self):
+        junto = "\n".join(f.read_text(encoding="utf-8") for f in self.QML)
+        junto += (STUDIO / "waqaychay_app" / "controladores" / "panel.py").read_text(encoding="utf-8")
+        for retirado in ("Los mismos plazos que vigilan", "por eso se mira el diario", "notaDeVista",
+                         "Ya lo puse", "Pulse F5", "pruébelo en una terminal", "Su otra copia",
+                         "ningún bundle: no está", "se sube a su remoto", "apagada a propósito",
+                         "Apagada por decisión del autor", "hasta su vencimiento", "Unidad \" +",
+                         "Cuando el espejo sobrescriba", "Sin esa lista no hay nada", "ventana.panel.conteo"):
+            self.assertNotIn(retirado, junto, f"volvió «{retirado}»")
+        for adorno in ("contador:", "InlineMessage", "Kirigami.Card", "Kirigami.AbstractCard"):
+            self.assertNotIn(adorno, junto, f"volvió {adorno}")
+
+    def test_ningun_texto_se_pinta_con_el_color_de_un_nivel(self):
+        """En Lliphi Claro el naranja de aviso da 2,83:1 sobre el fondo y el rojo 4,26:1: por debajo de 4,5:1 para
+        texto (R15). El nivel lo dicen la píldora, la barra y la palabra; el texto va en el color de texto."""
+        for f in self.QML:
+            texto = f.read_text(encoding="utf-8")
+            for color in ("neutralTextColor", "negativeTextColor", "positiveTextColor"):
+                self.assertNotIn(color, texto, f"{f.name} pinta texto con {color}")
+
+    def test_los_estados_vacios_son_una_linea_y_una_accion(self):
+        for f in self.QML:
+            texto = f.read_text(encoding="utf-8")
+            for bloque in texto.split("Kirigami.PlaceholderMessage {")[1:]:
+                bloque = bloque.split("\n    }")[0]
+                explicacion = re.search(r"explanation:\s*(.*)", bloque)
+                if explicacion:                     # solo el error del guion, que es un dato y no una frase fija
+                    self.assertEqual(explicacion.group(1).strip(), "ventana.panel.error", f.name)
+                self.assertLessEqual(bloque.count("Kirigami.Action {"), 1, f.name)
+
+    def test_lo_que_python_manda_a_la_vista_es_corto(self):
+        """Cifras, estados, notas y columnas, en los cinco casos de la muestra. El `porque` es del guion: no se
+        mide, y por eso solo sale entero en el panel de detalle."""
+        from waqaychay_app.controladores.panel import Panel
+        from waqaychay_app.services import motor
+        for caso in muestra.CASOS:
+            tmp = carpeta_de_prueba("texto-")
+            self.addCleanup(lambda t=tmp: shutil.rmtree(t, ignore_errors=True))
+            panel = Panel(None, None)
+            panel._estado = motor.leer_estado(muestra.motor_de_pega(tmp, caso=caso, ahora=muestra.AHORA_DE_PRUEBA))
+            panel._volcar()
+            for c in panel.indicadores:
+                self.assertLessEqual(len(c["rotulo"].split()), 4, f"{caso}: {c['rotulo']}")
+                self.assertLessEqual(len(c["valor"]), 18, f"{caso}: {c['valor']}")   # como mucho, una fecha corta
+                if c["clave"] != "copias":           # la de copias nombra cada copia con aviso: crece con ellas
+                    self.assertLessEqual(len(c["detalle"]), 24, f"{caso}: {c['detalle']}")
+            for n in range(panel.copias.filas):
+                f = panel.copias.fila(n)
+                self.assertLessEqual(len(f["estado"]), 26, f"{caso}: {f['estado']}")
+                self.assertLessEqual(len(f["nota"]), 60, f"{caso}: {f['nota']}")
+                self.assertLessEqual(len(f["timer"]), 20, f"{caso}: {f['timer']}")
+                if f["nota"]:
+                    self.assertNotIn(f["nota"], f["estado"])
+            for n in range(panel.papelera.filas):
+                self.assertLessEqual(len(panel.papelera.fila(n)["rota"]), 12)
+            for n in range(panel.repos.filas):
+                self.assertLessEqual(len(panel.repos.fila(n)["detalle"]), 24)
+
+    def test_los_nombres_de_las_ordenes_son_de_una_a_tres_palabras(self):
+        fuente = (STUDIO / "waqaychay_app" / "aplicacion.py").read_text(encoding="utf-8")
+        nombres = re.findall(r'acciones\.registrar\(\s*f?"[^"]+",\s*"([^"]+)"', fuente)
+        self.assertGreaterEqual(len(nombres), 6, nombres)
+        for n in nombres:
+            self.assertLessEqual(len(n.replace("&", "").replace("…", "").split()), 3, n)
+
+    def test_la_confirmacion_dice_que_y_sobre_que_sin_sermon(self):
+        fuente = (STUDIO / "waqaychay_app" / "qml" / "Main.qml").read_text(encoding="utf-8")
+        self.assertIn('titulo: "Correr la copia «" + ventana.panel.orden + "»"', fuente)
+        self.assertNotIn("guarda de periodo", fuente)
+        self.assertNotIn("--forzar", fuente)
 
 
 if __name__ == "__main__":

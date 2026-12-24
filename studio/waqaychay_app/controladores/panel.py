@@ -20,7 +20,7 @@ from waqaychay_app.services import motor
 
 # Una copia y su timer son la misma entidad: una fila, con el sello y con lo que systemd hará con ella.
 ROLES_COPIA = ("orden", "unidad", "nivel", "estado", "icono", "edad", "sello", "fraccion", "ultimo", "proxima",
-               "proximaEn", "calendario", "timer", "ultimoDisparo", "saltadas", "saltadasTexto", "porque",
+               "proximaEn", "calendario", "timer", "ultimoDisparo", "saltadas", "saltadasTexto", "porque", "nota",
                "avisaA", "venceA", "apagada", "alDia", "sePuedeCorrer", "accesible")
 ROLES_PAPELERA = ("fecha", "tamano", "bytes", "edadDias", "edad", "fraccion", "rotaEnDias", "rotaYa", "rota",
                   "nivel", "accesible")
@@ -125,17 +125,17 @@ def timer_legible(u: "motor.Unidad | None") -> str:
     if not u.instalada:
         return "sin instalar"
     if u.apagada:
-        return "apagada a propósito"
+        return "apagado"
     h, a = u.habilitada, u.activa
     if not h and not a:
-        return "instalada"                 # sin systemd al que preguntar: se sabe lo que dice el archivo
+        return "instalado"                 # sin systemd al que preguntar: se sabe lo que dice el archivo
     if h == "enabled" and a == "active":
         return "en marcha"
     if h == "masked":
-        return "enmascarada: no puede dispararse"
+        return "enmascarado"
     if h != "enabled":
-        return "deshabilitada: no se dispara sola"
-    return "habilitada pero parada"
+        return "deshabilitado"
+    return "habilitado, parado"
 
 
 class Panel(QObject):
@@ -207,7 +207,7 @@ class Panel(QObject):
             return "sin datos todavía"
         if self._estado.montada:
             return self._estado.respaldos
-        return f"el SSD no está puesto en {self._estado.archdisk}: no se puede mirar la papelera ni los bundles"
+        return f"sin disco en {self._estado.archdisk}"
 
     # --- las copias ---------------------------------------------------------
     @Property(str, notify=cambiado)
@@ -269,26 +269,6 @@ class Panel(QObject):
     def hayListaRepos(self):
         return bool(self._estado and self._estado.lista_repos_presente)
 
-    @Property(str, notify=cambiado)
-    def conteo(self):
-        """«n de N» de la vista que se mira, siempre a la vista junto al selector."""
-        if not self._estado:
-            return ""
-        e = self._estado
-        if self._vista == "papelera":
-            if not e.montada:
-                return "sin el disco puesto"
-            n = len(e.papelera)
-            return f"{n} {'día' if n == 1 else 'días'} guardados · {format_size(e.papelera_bytes)}"
-        if self._vista == "repos":
-            if not e.lista_repos_presente:
-                return "falta la lista de repos"
-            return f"{e.repos_sin_remoto} de {len(e.repos)} sin remoto"
-        vivas = e.copias_vivas
-        apagadas = len(e.copias) - len(vivas)
-        al_dia = sum(1 for c in vivas if c.al_dia)
-        return f"{al_dia} de {len(vivas)} al día" + (f" · {apagadas} apagadas a propósito" if apagadas else "")
-
     # --- las cifras de arriba: la respuesta de un golpe ------------------------------------------------
     @Property("QVariantList", notify=cambiado)
     def indicadores(self):
@@ -299,12 +279,12 @@ class Panel(QObject):
         vivas, malas = e.copias_vivas, e.copias_con_problema
         rotas = e.unidades_con_problema
         if rotas:
-            detalle, nivel = " · ".join(f"{u.orden}: {timer_legible(u)}" for u in rotas), "negativo"
+            detalle, nivel = " · ".join(f"{u.orden}: timer {timer_legible(u)}" for u in rotas), "negativo"
         elif malas:
             detalle = " · ".join(f"{c.orden} {edad_legible(c.edad_horas)}" for c in malas)
             nivel = max((c.nivel for c in malas), key=lambda n: _PESO.get(n, 0))
         else:
-            detalle, nivel = "ninguna con aviso", "positivo"
+            detalle, nivel = "", "positivo"
         copias = dict(clave="copias", valor=f"{sum(1 for c in vivas if c.al_dia)} de {len(vivas)}",
                       rotulo="Copias al día", detalle=detalle, nivel=nivel, interactiva=True,
                       ayuda="El sello de cada copia frente al umbral al que avisa y al que vence")
@@ -313,45 +293,44 @@ class Panel(QObject):
                         key=lambda u: _instante(u.proxima), default=None)
         if siguiente:
             proxima = dict(clave="proxima", valor=dentro_de(siguiente.proxima) or fecha_corta(siguiente.proxima),
-                           rotulo="Próxima corrida", detalle=f"{siguiente.orden} · {fecha_corta(siguiente.proxima)}",
+                           rotulo="Próxima corrida", detalle=siguiente.orden,
                            nivel="", interactiva=True, ir=siguiente.orden,
                            ayuda="El timer que dispara antes; corre si el disco está puesto a esa hora")
         else:
             proxima = dict(clave="proxima", valor="—", rotulo="Próxima corrida", interactiva=True,
-                           detalle="ningún timer tiene hora de disparo", nivel="neutro",
+                           detalle="sin hora de disparo", nivel="neutro",
                            ayuda="systemd no dio la próxima hora de ningún timer")
 
         if not e.montada:
-            papelera = dict(valor="—", detalle="sin el disco puesto no se puede medir", nivel="neutro")
+            papelera = dict(valor="—", detalle="sin disco", nivel="neutro")
         elif not e.papelera:
             papelera = dict(valor="vacía", detalle=f"rota a los {e.papelera_dias} días", nivel="")
         else:
             ya, faltan = len(e.papelera_rota_ya), e.dias_para_rotar
             if ya:
-                corto = f"{ya} {'carpeta se va' if ya == 1 else 'carpetas se van'} ya"
+                corto = f"{ya} {'se va' if ya == 1 else 'se van'} ya"
             else:
-                corto = "la más vieja se va " + ("mañana" if faltan == 1 else f"en {faltan} días")
+                corto = "rota " + ("mañana" if faltan == 1 else f"en {faltan} días")
             papelera = dict(valor=format_size(e.papelera_bytes), detalle=corto, nivel="neutro" if ya else "")
-        papelera.update(clave="papelera", rotulo="Papelera del espejo", interactiva=True,
+        papelera.update(clave="papelera", rotulo="Papelera", interactiva=True,
                         ayuda="Lo que el espejo apartó al copiar, por día; se borra solo al cumplir el plazo")
 
         sueltos = len(e.repos_desprotegidos)
         if not e.lista_repos_presente:
-            repos = dict(valor="—", detalle="falta la lista de repos", nivel="neutro")
+            repos = dict(valor="—", detalle="falta la lista", nivel="neutro")
         elif sueltos:
             repos = dict(valor=f"{e.repos_sin_remoto} de {len(e.repos)}", nivel="negativo",
-                         detalle=f"{sueltos} sin ninguna otra copia")
+                         detalle=f"{sueltos} sin copia")
         else:
             repos = dict(valor=f"{e.repos_sin_remoto} de {len(e.repos)}", nivel="positivo" if e.repos_sin_remoto else "",
-                         detalle="todos con su bundle" if e.repos_sin_remoto else "todos tienen remoto")
+                         detalle="con bundle" if e.repos_sin_remoto else "")
         repos.update(clave="repos", rotulo="Repos sin remoto", interactiva=True,
                      ayuda="Los repos que no se suben a ningún sitio: su única otra copia es el bundle del disco")
 
         # Un riesgo aceptado por el autor, no un error: se dice siempre, en su sitio y sin rojo de fallo.
         fuera = dict(clave="fuera", rotulo="Copia fuera de casa", interactiva=True, ir="nube",
                      valor="al día" if e.copia_fuera else "ninguna",
-                     detalle="hay copia fuera de casa" if e.copia_fuera
-                     else ("apagada a propósito" if e.nube_apagada else e.motivo_fuera),
+                     detalle="" if e.copia_fuera else ("apagada" if e.nube_apagada else e.motivo_fuera),
                      nivel="positivo" if e.copia_fuera else "neutro",
                      ayuda="" if e.copia_fuera else
                      "Las dos copias que existen viven en la misma casa: " + e.motivo_fuera)
@@ -392,31 +371,10 @@ class Panel(QObject):
         if self._estado and 0 <= indice < len(self._estado.copias):
             self.elegirOrden(self._estado.copias[indice].orden)
 
-    @Property(str, notify=cambiado)
-    def ordenApagada(self):
-        """Si la copia sobre la que se actúa está apagada a propósito, por qué no se puede correr desde aquí."""
-        c = self._copia(self.orden)
-        if c and c.apagada:
-            return "Apagada por decisión del autor: no se corre desde la ventana."
-        return ""
-
     @Property(bool, notify=cambiado)
     def ordenSePuedeCorrer(self):
         c = self._copia(self.orden)
         return bool(c and c.se_puede_correr)
-
-    @Property(str, notify=cambiado)
-    def notaDeVista(self):
-        """Por qué el panel de detalle enseña esa copia en una vista que no es la de copias."""
-        if not self._estado:
-            return ""
-        if self._vista == "papelera":
-            return (f"La papelera la rota «espejo»: cada corrida aparta aquí lo que cambió y borra las carpetas de "
-                    f"más de {self._estado.papelera_dias} días.")
-        if self._vista == "repos":
-            return ("Los bundles los hace «git»: empaqueta cada repo sin remoto en el disco, y esa es su única "
-                    "copia fuera de su carpeta.")
-        return ""
 
     @Property("QVariantMap", notify=cambiado)
     def detalle(self):
@@ -485,10 +443,9 @@ class Panel(QObject):
             if self._errores is not None:
                 self._errores.presentar(
                     "Hay respaldos que no están corriendo",
-                    causa="«respaldar.sh verificar» salió 2: una unidad apunta a un ejecutable que no existe, "
-                          "su timer no va a disparar, o un sello está vencido.",
+                    causa="«respaldar.sh verificar» salió 2.",
                     recurso=str(motor.PROGRAMA),
-                    accion="Lea la salida en el panel inferior y corrija la unidad; después «respaldar.sh instalar --aplicar».")
+                    accion="Corrija la unidad que nombra la salida y corra «respaldar.sh instalar --aplicar».")
         self._verificacion = codigo
         self.actualizar()
 
@@ -554,7 +511,7 @@ class Panel(QObject):
         if c.apagada:
             estado, icono = "apagada", "media-playback-pause"
         elif timer_falla:
-            estado, icono = ("sin instalar" if u and not u.instalada else "timer parado"), "dialog-error"
+            estado, icono = ("sin instalar" if u and not u.instalada else f"timer {timer_legible(u)}"), "dialog-error"
         elif c.nunca:
             estado, icono = "nunca corrió", "dialog-error"
         elif c.nivel == "positivo":
@@ -564,11 +521,19 @@ class Panel(QObject):
         else:
             estado, icono = "vencida", "dialog-error"
         veces = "una vez" if c.saltadas == 1 else f"{c.saltadas} veces"
-        saltadas = f"systemd la saltó {veces}" + (f": {c.motivo_salto}" if c.motivo_salto else "") if c.saltadas else ""
+        saltadas = veces + (f" · {c.motivo_salto}" if c.motivo_salto else "") if c.saltadas else ""
+        # La nota de la fila: corta y redactada desde los campos del contrato. El porqué entero del guion va al
+        # panel de detalle, tal cual.
+        if c.apagada:
+            nota = ""
+        elif timer_mal and u:
+            # si el timer es lo que manda, ya lo dice el estado; si manda el sello, la nota añade el timer
+            nota = "" if timer_falla else (f"timer {timer_legible(u)}" if u.instalada else "sin instalar")
+        elif c.saltadas:
+            nota = f"saltada {saltadas.replace(' · ', ': ', 1)}"
+        else:
+            nota = ""
         porque = c.porque
-        if timer_mal and u and u.motivo:
-            porque = (f"el timer no va a dispararla ({timer_legible(u)})" if u.instalada else u.motivo) \
-                     + (f" · {c.porque}" if c.porque else "")
         edad = "sin sello" if c.edad_horas is None else edad_legible(c.edad_horas)
         fraccion = 0.0 if c.edad_horas is None or c.vencido_horas <= 0 else min(1.0, c.edad_horas / c.vencido_horas)
         proxima = fecha_corta(u.proxima) if u and not u.apagada else "—"
@@ -577,13 +542,15 @@ class Panel(QObject):
         accesible = f"{c.orden}: {estado}, {sello}"
         if proxima != "—":
             accesible += f", próxima corrida {proxima}"
-        if saltadas:
-            accesible += f", {saltadas}"
+        if c.saltadas:
+            accesible += f", systemd la saltó {veces}"
+        if nota and not c.saltadas:
+            accesible += f", {nota}"
         return dict(orden=c.orden, unidad=c.unidad, nivel=nivel, estado=estado, icono=icono, edad=edad, sello=sello,
                     fraccion=fraccion, ultimo=fecha_corta(c.ultimo), proxima=proxima, proximaEn=en,
                     calendario=calendario_legible(u.calendario) if u and u.instalada else "sin calendario",
                     timer=timer_legible(u), ultimoDisparo=fecha_corta(u.ultima) if u else "—",
-                    saltadas=c.saltadas, saltadasTexto=saltadas, porque=porque,
+                    saltadas=c.saltadas, saltadasTexto=saltadas, porque=porque, nota=nota,
                     avisaA=plazo_legible(c.aviso_horas), venceA=plazo_legible(c.vencido_horas),
                     apagada=c.apagada, alDia=c.al_dia and not timer_falla, sePuedeCorrer=c.se_puede_correr,
                     accesible=accesible)
@@ -595,8 +562,7 @@ class Panel(QObject):
         for c in e.papelera:
             edad = "de hoy" if c.edad_dias == 0 else "de ayer" if c.edad_dias == 1 else f"hace {c.edad_dias} días"
             faltan = max(c.rota_en_dias, 0)
-            rota = ("se va en la próxima corrida" if c.rota_ya
-                    else "rota mañana" if faltan == 1 else f"rota en {faltan} días")
+            rota = "se va ya" if c.rota_ya else "mañana" if faltan == 1 else f"en {faltan} días"
             filas.append(dict(
                 fecha=c.fecha, tamano=format_size(c.bytes), bytes=c.bytes, edadDias=c.edad_dias, edad=edad,
                 fraccion=min(1.0, c.edad_dias / e.papelera_dias) if e.papelera_dias > 0 else 0.0,
@@ -604,7 +570,7 @@ class Panel(QObject):
                 # dos niveles y no tres: el acento del tema (que en un esquema oscuro puede ser rojo) no se usa para
                 # «pronto», porque se leería como algo peor que lo que ya se va
                 nivel="neutro" if c.rota_ya else "inactivo",
-                accesible=f"{c.fecha}: {format_size(c.bytes)}, {edad}, {rota}"))
+                accesible=f"{c.fecha}: {format_size(c.bytes)}, {edad}, rota {rota}"))
         self._papelera.poner(filas)
         # primero los que no tienen remoto: son los que piden mirada, y los demás solo acompañan
         filas = []
@@ -614,14 +580,17 @@ class Panel(QObject):
             copia = "con remoto" if r.remoto else ("sin copia" if r.desprotegido else "con bundle")
             nivel = "positivo" if r.remoto else ("negativo" if r.desprotegido else "inactivo")
             if r.remoto:
-                detalle = "se sube a su remoto"
+                detalle = ""
             elif r.bundles:
-                detalle = f"{r.bundles} {'bundle' if r.bundles == 1 else 'bundles'} · último: {r.ultimo_bundle or '—'}"
+                detalle = f"{r.bundles} · último {r.ultimo_bundle or '—'}"
             else:
-                detalle = "ningún bundle: no está en ninguna otra parte"
-            filas.append(dict(id=r.id, ruta=r.ruta, remoto=r.remoto, estado=r.estado or "—", bundles=r.bundles,
+                detalle = "ninguno"
+            dicho = (f"{r.bundles} {'bundle' if r.bundles == 1 else 'bundles'}" if r.bundles
+                     else "" if r.remoto else "ningún bundle")
+            filas.append(dict(id=r.id, ruta=r.ruta, remoto=r.remoto, estado=r.estado or "sin comprobar", bundles=r.bundles,
                               ultimoBundle=r.ultimo_bundle or "—", desprotegido=r.desprotegido, copia=copia,
-                              nivel=nivel, detalle=detalle, accesible=f"{r.id}: {copia}, {detalle}"))
+                              nivel=nivel, detalle=detalle,
+                              accesible=f"{r.id}: {copia}" + (f", {dicho}" if dicho else "") + f", fsck {r.estado or 'sin comprobar'}"))
         self._repos.poner(filas)
 
     def _avisar_si_hace_falta(self) -> None:

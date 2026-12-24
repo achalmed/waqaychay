@@ -1,7 +1,7 @@
 // DetalleCopia.qml — el panel de detalle: la copia sobre la que actúan «Simular» y «Correr», entera. Su sello y su
 // edad frente a los dos plazos, por qué está como está, y lo que systemd va a hacer con ella (calendario y estado
 // del timer, en palabras; cuándo disparó y cuándo vuelve; cuántas veces la saltó). En la papelera y en los repos
-// enseña la copia que hace el trabajo de esa vista (`espejo`, `git`) y dice por qué.
+// enseña la copia que hace el trabajo de esa vista (`espejo`, `git`).
 // Las acciones van aquí, junto al nombre de la copia, y no en un pie lejos de una selección que no se veía.
 import QtQuick
 import QtQuick.Layouts
@@ -16,9 +16,10 @@ PanelDetalles {
     property bool enPapelera: false
     readonly property var d: panel.detalle
     readonly property bool hay: d.orden !== undefined
+    readonly property bool saltadasAparte: (d.saltadas ?? 0) > 0 && (d.porque ?? "") === ""
 
     titulo: hay ? d.orden : ""
-    subtitulo: hay ? "Unidad " + d.unidad : ""
+    subtitulo: hay ? d.unidad : ""
     icono: hay ? d.icono : ""
     mensajeVacio: panel.cargando ? "Mirando los respaldos…" : "Sin datos todavía"
     iconoVacio: "drive-harddisk"
@@ -41,17 +42,6 @@ PanelDetalles {
         ColumnLayout {
             width: hoja.availableWidth
             spacing: Diseno.separacion
-
-            QQC2.Label {
-                objectName: "notaDeVista"
-                visible: raiz.panel.notaDeVista !== ""
-                text: raiz.panel.notaDeVista
-                wrapMode: Text.WordWrap
-                color: Kirigami.Theme.disabledTextColor
-                Layout.fillWidth: true
-                Layout.leftMargin: Kirigami.Units.largeSpacing
-                Layout.rightMargin: Kirigami.Units.largeSpacing
-            }
 
             RowLayout {
                 Layout.fillWidth: true
@@ -82,8 +72,7 @@ PanelDetalles {
                     font: Kirigami.Theme.smallFont
                     color: Kirigami.Theme.disabledTextColor
                     wrapMode: Text.WordWrap
-                    text: "Aviso: " + (raiz.d.avisaA ?? "") + " · vencimiento: " + (raiz.d.venceA ?? "")
-                          + ". Los mismos plazos que vigilan «verificar» y el doctor."
+                    text: "Aviso a " + (raiz.d.avisaA ?? "") + " · vence a " + (raiz.d.venceA ?? "")
                 }
             }
             QQC2.Label {
@@ -91,7 +80,6 @@ PanelDetalles {
                 visible: (raiz.d.porque ?? "") !== ""
                 text: raiz.d.porque ?? ""
                 wrapMode: Text.WordWrap
-                color: raiz.d.nivel === "negativo" ? Kirigami.Theme.negativeTextColor : Kirigami.Theme.textColor
                 Layout.fillWidth: true
                 Layout.leftMargin: Kirigami.Units.largeSpacing
                 Layout.rightMargin: Kirigami.Units.largeSpacing
@@ -109,31 +97,20 @@ PanelDetalles {
                 Rotulo { text: "Sellada" }
                 Dato { text: raiz.d.ultimo ?? "—" }
                 Rotulo { text: "Próxima corrida" }
-                Dato { text: (raiz.d.proxima ?? "—") + (raiz.d.proximaEn ? " (" + raiz.d.proximaEn + ")" : "") }
+                Dato { text: (raiz.d.proxima ?? "—") + (raiz.d.proximaEn ? " · " + raiz.d.proximaEn : "") }
                 Rotulo { text: "Calendario" }
                 Dato { text: raiz.d.calendario ?? "—" }
                 Rotulo { text: "Timer" }
                 Dato { objectName: "timerDetalle"; text: raiz.d.timer ?? "—" }
                 Rotulo { text: "Último disparo" }
                 Dato { text: raiz.d.ultimoDisparo ?? "—" }
-                Rotulo { text: "Saltadas"; visible: (raiz.d.saltadas ?? 0) > 0 }
-                Dato {
-                    visible: (raiz.d.saltadas ?? 0) > 0
-                    text: (raiz.d.saltadasTexto ?? "") + ". systemd lo cuenta como éxito; por eso se mira el diario."
-                }
+                // el porqué del guion ya cuenta las saltadas; la fila solo sale si el guion no dijo nada
+                Rotulo { text: "Saltadas"; visible: raiz.saltadasAparte }
+                Dato { visible: raiz.saltadasAparte; text: raiz.d.saltadasTexto ?? "" }
             }
 
             Kirigami.Separator { Layout.fillWidth: true }
 
-            QQC2.Label {
-                visible: raiz.panel.ordenApagada !== ""
-                text: raiz.panel.ordenApagada
-                wrapMode: Text.WordWrap
-                color: Kirigami.Theme.disabledTextColor
-                Layout.fillWidth: true
-                Layout.leftMargin: Kirigami.Units.largeSpacing
-                Layout.rightMargin: Kirigami.Units.largeSpacing
-            }
             // Simular no escribe; correr sí, y pregunta antes. Separadas por más de un botón de ancho no hace falta:
             // ninguna de las dos destruye nada sin confirmar.
             Flow {

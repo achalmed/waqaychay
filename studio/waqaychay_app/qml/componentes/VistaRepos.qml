@@ -32,10 +32,10 @@ ColumnLayout {
         Layout.topMargin: Diseno.ajustado
         Layout.bottomMargin: Diseno.ajustado
         spacing: Diseno.separacion
-        Cabecera { text: "Repo"; Layout.preferredWidth: raiz.anchoRepo }
-        Cabecera { text: "Su otra copia"; Layout.preferredWidth: raiz.anchoCopia }
-        Cabecera { text: "Detalle"; Layout.fillWidth: true }
-        Cabecera { text: "Última comprobación"; Layout.preferredWidth: raiz.anchoFsck }
+        Cabecera { text: "Repo"; Layout.preferredWidth: raiz.anchoRepo; Layout.minimumWidth: raiz.anchoRepo }
+        Cabecera { text: "Copia"; Layout.preferredWidth: raiz.anchoCopia; Layout.minimumWidth: raiz.anchoCopia }
+        Cabecera { text: "Bundles"; Layout.fillWidth: true }
+        Cabecera { text: "fsck"; Layout.preferredWidth: raiz.anchoFsck; Layout.minimumWidth: raiz.anchoFsck }
     }
     Kirigami.Separator { Layout.fillWidth: true; visible: !raiz.vacia }
 
@@ -63,6 +63,9 @@ ColumnLayout {
                 leftPadding: Diseno.separacion          // con el margen de la fila, lo mismo que la cabecera
                 rightPadding: Diseno.separacion
                 Accessible.name: model.accesible
+                QQC2.ToolTip.text: model.ruta
+                QQC2.ToolTip.visible: hovered && model.ruta !== model.id
+                QQC2.ToolTip.delay: Kirigami.Units.toolTipDelay
                 onClicked: { lista.currentIndex = index; lista.forceActiveFocus() }
                 background: FondoSeleccion {
                     sobre: fila.hovered
@@ -71,13 +74,14 @@ ColumnLayout {
                 contentItem: RowLayout {
                     spacing: Diseno.separacion
                     QQC2.Label {
+                        Layout.leftMargin: Diseno.ajustado
                         text: model.id
                         font.weight: model.remoto ? Font.Normal : Font.DemiBold
-                        Layout.preferredWidth: raiz.anchoRepo
+                        Layout.preferredWidth: raiz.anchoRepo; Layout.minimumWidth: raiz.anchoRepo
                         elide: Text.ElideRight
                     }
                     Item {
-                        Layout.preferredWidth: raiz.anchoCopia
+                        Layout.preferredWidth: raiz.anchoCopia; Layout.minimumWidth: raiz.anchoCopia
                         implicitHeight: marca.implicitHeight
                         // «con bundle» es el estado NORMAL de un repo sin remoto: no es un aviso. El rojo se reserva
                         // para el que no está en ninguna otra parte; lo dice además el texto.
@@ -91,14 +95,13 @@ ColumnLayout {
                     QQC2.Label {
                         Layout.fillWidth: true
                         elide: Text.ElideRight
-                        color: model.desprotegido ? Kirigami.Theme.negativeTextColor : Kirigami.Theme.disabledTextColor
-                        // la ruta solo cuando dice algo que el id no dice ya (casi todas son «id» a secas)
-                        text: model.detalle + (model.ruta === model.id ? "" : " · en " + model.ruta)
+                        color: model.desprotegido ? Kirigami.Theme.textColor : Kirigami.Theme.disabledTextColor
+                        text: model.detalle
                     }
                     QQC2.Label {
-                        text: model.estado === "—" ? "sin comprobar" : "fsck " + model.estado
+                        text: model.estado
                         color: Kirigami.Theme.disabledTextColor
-                        Layout.preferredWidth: raiz.anchoFsck
+                        Layout.preferredWidth: raiz.anchoFsck; Layout.minimumWidth: raiz.anchoFsck
                         elide: Text.ElideRight
                     }
                 }
@@ -115,9 +118,7 @@ ColumnLayout {
             anchors.centerIn: parent
             width: Math.min(parent.width - Diseno.holgado * 2, Diseno.anchoLectura)
             icon.name: "folder-git"
-            text: raiz.panel.hayListaRepos ? "La lista de repos está vacía" : "Falta la lista de repos"
-            explanation: "«respaldar.sh git» comprueba y empaqueta los repos que nombra repos.txt, en la carpeta de "
-                         + "datos (WAQAYCHAY_DATOS). Sin esa lista no hay nada que comprobar ni que empaquetar."
+            text: raiz.panel.hayListaRepos ? "La lista de repos está vacía" : "Falta repos.txt en WAQAYCHAY_DATOS"
             helpfulAction: Kirigami.Action {
                 icon.name: "view-refresh"
                 text: "Mirar otra vez"

@@ -30,13 +30,8 @@ NOMBRE = "Waqaychay"
 APP_VERSION = "1.0.0"
 ORG_NAME = "EdisonAchalma"
 APP_NAME = "Waqaychay"
-DESCRIPCION = ("La copia y la integridad del ecosistema, de un golpe: qué copia está al día y cuál no, con "
-               "la edad de su sello y el umbral al que vence; qué hizo cada uno de los seis timers y cuándo "
-               "vuelve a disparar; qué hay en la papelera del espejo y cuándo rota; y qué repos no tienen "
-               "remoto, cuya única copia fuera de su carpeta es el bundle del SSD. Enseña además lo que no "
-               "se ve en ningún otro sitio: cuántas veces systemd **saltó** una copia porque el disco no "
-               "estaba puesto, que cuenta como «Result=success» y por eso una tarea perdida y una tarea "
-               "correcta se ven idénticas. El programa de terminal sigue funcionando por su cuenta.")
+DESCRIPCION = ("Qué copia está al día y si va a volver a correr, qué guarda la papelera del espejo y qué repos "
+               "no tienen remoto. Lee «respaldar.sh datos»; no copia nada por su cuenta.")
 ACENTO = "azul"                           # el icono del lanzador: la única marca de la ventana
 
 
@@ -96,11 +91,11 @@ def construir(app: Aplicacion) -> dict:
                        descripcion="Corre la copia de verdad; pregunta antes", operacion="escritura")
     for i, (vista, texto, icono, que) in enumerate((
             ("copias", "&Copias", "drive-harddisk", "Cada copia con su sello, su edad y su próxima corrida"),
-            ("papelera", "&Papelera del espejo", "user-trash", "Qué apartó el espejo cada día y cuándo se borra"),
+            ("papelera", "&Papelera", "user-trash", "Qué apartó el espejo cada día y cuándo se borra"),
             ("repos", "&Repos", "folder-git", "Qué repos no tienen remoto y si su bundle existe")), start=1):
         acciones.registrar(f"vista.{vista}", texto, icono, f"Ctrl+{i}", "Ver", marcable=True, descripcion=que,
                            al_disparar=lambda *_, v=vista: interfaz.pedir.emit("vista", {"nombre": v}))
-    acciones.registrar("papelera.abrir", "Abrir la &papelera en el gestor de archivos", "folder-open",
+    acciones.registrar("papelera.abrir", "Abrir la &papelera", "folder-open",
                        "Ctrl+Shift+O", "Archivo",
                        al_disparar=lambda *_: interfaz.pedir.emit("abrir_papelera", {}),
                        descripcion="Abre en el gestor de archivos la papelera del espejo, en el disco")
@@ -109,7 +104,7 @@ def construir(app: Aplicacion) -> dict:
         for linea in TERMINAL:
             consola.escribir(linea, "info")
         panel.salidaInteresa.emit()          # se escribe en la salida, de donde se puede copiar, y se abre
-    acciones.registrar("estado.terminal", "Lo mismo sin la &ventana", "utilities-terminal", "Ctrl+T",
+    acciones.registrar("estado.terminal", "Órdenes de &terminal", "utilities-terminal", "Ctrl+T",
                        "Herramientas", al_disparar=terminal,
                        descripcion="Escribe en la salida qué orden hace esto mismo desde la terminal")
 

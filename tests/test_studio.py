@@ -195,14 +195,14 @@ class Redaccion(unittest.TestCase):
         self.addCleanup(lambda: shutil.rmtree(tmp, ignore_errors=True))
         u = {x.orden: x for x in motor.leer_estado(motor_de_pega(tmp)).unidades}
         self.assertEqual(timer_legible(u["espejo"]), "en marcha")
-        self.assertEqual(timer_legible(u["nube"]), "apagada a propósito")
+        self.assertEqual(timer_legible(u["nube"]), "apagado")
         self.assertEqual(timer_legible(None), "sin unidad")
         from dataclasses import replace
         self.assertEqual(timer_legible(replace(u["espejo"], habilitada="disabled", activa="inactive")),
-                         "deshabilitada: no se dispara sola")
+                         "deshabilitado")
         self.assertEqual(timer_legible(replace(u["espejo"], habilitada="masked", activa="inactive")),
-                         "enmascarada: no puede dispararse")
-        self.assertEqual(timer_legible(replace(u["espejo"], activa="inactive")), "habilitada pero parada")
+                         "enmascarado")
+        self.assertEqual(timer_legible(replace(u["espejo"], activa="inactive")), "habilitado, parado")
         self.assertEqual(timer_legible(replace(u["espejo"], instalada=False)), "sin instalar")
 
 
@@ -234,38 +234,39 @@ class Fusion(unittest.TestCase):
     def test_sello_al_dia_con_el_timer_deshabilitado_no_es_una_copia_al_dia(self):
         """El caso que dos vistas separadas escondían: nada avisaría hasta que el sello envejeciera."""
         f = self.fila("espejo", habilitada="disabled", activa="inactive", nivel="negativo", motivo="disabled/inactive")
-        self.assertEqual((f["estado"], f["nivel"], f["alDia"]), ("timer parado", "negativo", False))
-        self.assertIn("deshabilitada: no se dispara sola", f["porque"])
+        self.assertEqual((f["estado"], f["nivel"], f["alDia"]), ("timer deshabilitado", "negativo", False))
+        self.assertEqual((f["nota"], f["porque"]), ("", ""))          # el estado ya lo dice: no se repite
+        self.assertEqual(f["timer"], "deshabilitado")
         self.assertEqual(self.panel.nCopiasConProblema, 1)
         self.assertEqual(self.panel.indicadores[0]["nivel"], "negativo")
 
     def test_sello_vencido_y_timer_parado_nombra_la_causa(self):
         """A igual gravedad manda el timer: correr la copia a mano una vez no arregla que no vaya a dispararse."""
         f = self.fila("espejo", caso="rota")
-        self.assertEqual((f["estado"], f["nivel"]), ("timer parado", "negativo"))
-        self.assertIn("el timer no va a dispararla", f["porque"])
+        self.assertEqual((f["estado"], f["nivel"]), ("timer deshabilitado", "negativo"))
+        self.assertTrue(f["porque"].startswith("sin rastro de que se saltara"))   # el del guion, tal cual
         self.assertEqual(self.panel.nCopiasConProblema, 1)          # cuenta una vez aunque fallen las dos cosas
 
     def test_sello_viejo_con_el_timer_bien_sigue_siendo_cosa_del_sello(self):
         f = self.fila("manifiesto", caso="normal")
         self.assertEqual((f["estado"], f["nivel"]), ("con aviso", "neutro"))
         self.assertTrue(f["porque"].startswith("systemd la saltó 3 veces"))
+        self.assertEqual(f["nota"], "saltada 3 veces: el disco no estaba puesto")
+        self.assertEqual(f["saltadasTexto"], "3 veces · el disco no estaba puesto")
 
     def test_sin_instalar_se_dice_sin_instalar(self):
         f = self.fila("espejo", instalada=False, nivel="negativo", motivo="no hay unidad instalada")
         self.assertEqual(f["estado"], "sin instalar")
         self.assertEqual(f["calendario"], "sin calendario")
-        self.assertIn("no hay unidad instalada", f["porque"])
+        self.assertEqual(f["timer"], "sin instalar")
 
     def test_una_copia_sin_sello_no_dice_sello_sin_sello(self):
         f = self.fila("git", caso="vacia")
         self.assertEqual(f["sello"], "sin sello")
         self.assertEqual(f["accesible"].count("sello"), 1, f["accesible"])
         self.assertEqual(self.fila("espejo")["sello"], "sello hace 2 h")
-        self.panel.fijarVista("repos")
-        self.assertEqual(self.panel.conteo, "3 de 6 sin remoto")
-        self.fila("git", caso="vacia"); self.panel.fijarVista("repos")
-        self.assertEqual(self.panel.conteo, "falta la lista de repos")
+        f = self.fila("git", caso="vacia")              # manda el sello (nunca corrió); la nota añade el timer
+        self.assertEqual((f["estado"], f["nota"]), ("nunca corrió", "sin instalar"))
 
     def test_una_copia_apagada_no_hereda_el_nivel_de_su_timer(self):
         f = self.fila("nube")

@@ -16,10 +16,11 @@ ColumnLayout {
     id: raiz
     required property var panel
     property bool activa: true
-    readonly property bool estrecha: width < Kirigami.Units.gridUnit * 44
+    signal elegida()                      // con el ratón: en una ventana estrecha abre el detalle
+    readonly property bool estrecha: width < Kirigami.Units.gridUnit * 47
     // los anchos de las columnas, compartidos por la cabecera y las filas
-    readonly property real anchoCopia: Kirigami.Units.gridUnit * 9
-    readonly property real anchoEstado: Kirigami.Units.gridUnit * 7
+    readonly property real anchoCopia: Kirigami.Units.gridUnit * 8
+    readonly property real anchoEstado: Kirigami.Units.gridUnit * 9
     readonly property real anchoEdad: Kirigami.Units.gridUnit * 6
     readonly property real anchoFecha: Kirigami.Units.gridUnit * 9
     spacing: 0
@@ -37,11 +38,11 @@ ColumnLayout {
         Layout.topMargin: Diseno.ajustado
         Layout.bottomMargin: Diseno.ajustado
         spacing: Diseno.separacion
-        Cabecera { text: "Copia"; Layout.preferredWidth: raiz.anchoCopia + Kirigami.Units.iconSizes.small + Diseno.separacion }
-        Cabecera { text: "Estado"; Layout.preferredWidth: raiz.anchoEstado }
-        Cabecera { text: "Edad del sello, hasta su vencimiento"; Layout.fillWidth: true }
-        Cabecera { text: "Sellada"; Layout.preferredWidth: raiz.anchoFecha; visible: !raiz.estrecha }
-        Cabecera { text: "Próxima corrida"; Layout.preferredWidth: raiz.anchoFecha }
+        Cabecera { text: "Copia"; Layout.preferredWidth: raiz.anchoCopia; Layout.minimumWidth: raiz.anchoCopia }
+        Cabecera { text: "Estado"; Layout.preferredWidth: raiz.anchoEstado; Layout.minimumWidth: raiz.anchoEstado }
+        Cabecera { text: "Edad del sello"; Layout.fillWidth: true }
+        Cabecera { text: "Sellada"; Layout.preferredWidth: raiz.anchoFecha; Layout.minimumWidth: raiz.anchoFecha; visible: !raiz.estrecha }
+        Cabecera { text: "Próxima corrida"; Layout.preferredWidth: raiz.anchoFecha; Layout.minimumWidth: raiz.anchoFecha }
     }
     Kirigami.Separator { Layout.fillWidth: true }
 
@@ -78,11 +79,6 @@ ColumnLayout {
                 required property var model
                 required property int index
                 readonly property bool elegida: model.orden === raiz.panel.ordenElegida
-                readonly property color colorNota: model.nivel === "negativo" ? Kirigami.Theme.negativeTextColor
-                                                 : model.nivel === "neutro" ? Kirigami.Theme.neutralTextColor
-                                                 : Kirigami.Theme.disabledTextColor
-                // sin `porque`, la segunda línea dice cuándo corre; con él, por qué está así y qué hacer
-                readonly property bool conAviso: model.porque !== "" && !model.apagada
                 width: ListView.view.width - Diseno.ajustado * 2
                 x: Diseno.ajustado
                 highlighted: false
@@ -90,7 +86,7 @@ ColumnLayout {
                 rightPadding: Diseno.separacion
                 Accessible.name: model.accesible
                 Accessible.description: model.porque
-                onClicked: { raiz.panel.elegirOrden(model.orden); lista.forceActiveFocus() }
+                onClicked: { raiz.panel.elegirOrden(model.orden); lista.forceActiveFocus(); raiz.elegida() }
                 // La elegida lleva el tinte con marca de la familia, no el bloque lleno del acento: el texto y las
                 // píldoras conservan su color y se leen igual en claro y en oscuro.
                 background: FondoSeleccion {
@@ -105,23 +101,17 @@ ColumnLayout {
                     spacing: Diseno.fino
                     RowLayout {
                         Layout.fillWidth: true
+                        Layout.leftMargin: Diseno.ajustado
                         spacing: Diseno.separacion
-                        Kirigami.Icon {
-                            source: model.icono
-                            implicitWidth: Kirigami.Units.iconSizes.small
-                            implicitHeight: Kirigami.Units.iconSizes.small
-                            opacity: model.apagada ? 0.6 : 1
-                            Accessible.ignored: true          // el estado ya lo dice la píldora de al lado
-                        }
                         QQC2.Label {
                             text: model.orden
                             font.weight: Font.DemiBold
                             opacity: model.apagada ? 0.7 : 1
-                            Layout.preferredWidth: raiz.anchoCopia
+                            Layout.preferredWidth: raiz.anchoCopia; Layout.minimumWidth: raiz.anchoCopia
                             elide: Text.ElideRight
                         }
                         Item {
-                            Layout.preferredWidth: raiz.anchoEstado
+                            Layout.preferredWidth: raiz.anchoEstado; Layout.minimumWidth: raiz.anchoEstado
                             implicitHeight: pildora.implicitHeight
                             EtiquetaNivel {
                                 id: pildora
@@ -135,7 +125,7 @@ ColumnLayout {
                             text: model.edad
                             font.features: { "tnum": 1 }
                             color: model.apagada ? Kirigami.Theme.disabledTextColor : Kirigami.Theme.textColor
-                            Layout.preferredWidth: raiz.anchoEdad
+                            Layout.preferredWidth: raiz.anchoEdad; Layout.minimumWidth: raiz.anchoEdad
                             elide: Text.ElideRight
                         }
                         BarraMedida {
@@ -151,37 +141,26 @@ ColumnLayout {
                             visible: !raiz.estrecha
                             text: model.ultimo
                             color: Kirigami.Theme.disabledTextColor
-                            Layout.preferredWidth: raiz.anchoFecha
+                            Layout.preferredWidth: raiz.anchoFecha; Layout.minimumWidth: raiz.anchoFecha
                             elide: Text.ElideRight
                         }
                         QQC2.Label {
                             text: model.proxima
                             color: model.proxima === "—" ? Kirigami.Theme.disabledTextColor : Kirigami.Theme.textColor
-                            Layout.preferredWidth: raiz.anchoFecha
+                            Layout.preferredWidth: raiz.anchoFecha; Layout.minimumWidth: raiz.anchoFecha
                             elide: Text.ElideRight
                         }
                     }
-                    RowLayout {
+                    // la nota corta solo cuando algo pide mirada; el porqué entero va en el panel de detalle
+                    QQC2.Label {
+                        objectName: "notaFila"
+                        visible: model.nota !== ""
                         Layout.fillWidth: true
-                        Layout.leftMargin: Kirigami.Units.iconSizes.small + Diseno.separacion
-                        spacing: Diseno.ajustado
-                        Kirigami.Icon {
-                            visible: fila.conAviso
-                            source: "dialog-warning-symbolic"
-                            isMask: true
-                            color: fila.colorNota
-                            implicitWidth: Kirigami.Units.iconSizes.small
-                            implicitHeight: Kirigami.Units.iconSizes.small
-                            Accessible.ignored: true
-                        }
-                        QQC2.Label {
-                            Layout.fillWidth: true
-                            font: Kirigami.Theme.smallFont
-                            elide: Text.ElideRight
-                            color: fila.conAviso ? fila.colorNota : Kirigami.Theme.disabledTextColor
-                            text: fila.conAviso ? model.porque
-                                                : (model.apagada ? "apagada a propósito · " : "") + model.calendario
-                        }
+                        Layout.leftMargin: Diseno.ajustado
+                        font: Kirigami.Theme.smallFont
+                        elide: Text.ElideRight
+                        color: Kirigami.Theme.textColor     // el nivel lo dicen la píldora y la barra
+                        text: model.nota
                     }
                 }
             }
