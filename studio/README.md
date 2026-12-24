@@ -2,7 +2,7 @@
 tipo: readme
 estado: activo
 ---
-# studio/ — Waqaychay Studio, la ventana (QML + Kirigami sobre `gui-comun` 4.x)
+# studio/ — Waqaychay Studio, la ventana (QML + Kirigami sobre `gui-comun` 4.6 o posterior)
 
 La ventana de Waqaychay. Existe por una razón concreta: hasta que la hubo, las cuatro preguntas de abajo
 solo se contestaban leyendo registros, y la que importa —«¿sigue corriendo el respaldo?»— se contestaba
@@ -19,14 +19,14 @@ remoto y si hay copia fuera de casa. Debajo, tres vistas:
 
 | vista | la pregunta que contesta |
 |---|---|
-| **Copias** (`Ctrl+1`) | qué copia está al día y cuál no, **y si va a volver a correr**: una fila por copia con el sello (`registro/*.ultimo`), su edad en una barra que se llena al vencer —los mismos umbrales que vigilan `verificar` y el doctor (P01–P06)—, cuándo se selló y cuándo dispara su timer. Debajo de cada una, su calendario en palabras («cada día a las 05:00») o, si algo pide mirada, por qué y qué hacer |
+| **Copias** (`Ctrl+1`) | qué copia está al día y cuál no, **y si va a volver a correr**: una fila por copia con el sello (`registro/*.ultimo`), su edad en una barra que se llena al vencer —los mismos umbrales que vigilan `verificar` y el doctor (P01–P06)—, cuándo se selló y cuándo dispara su timer. Si algo pide mirada, una nota corta debajo («saltada 3 veces: el disco no estaba puesto»); el porqué entero y el calendario, en el panel de detalle |
 | **Papelera** (`Ctrl+2`) | qué hay en la papelera del espejo, cuánto ocupa cada día y cuándo lo borra la próxima corrida de `espejo` |
 | **Repos** (`Ctrl+3`) | qué repos no tienen remoto —los que `respaldar.sh git` empaqueta en bundles— y si su bundle existe; sin remoto y sin bundle, de ese repo no hay copia en ninguna parte |
 
 **Una copia y su timer son una sola fila.** Hasta el 2026-12-24 eran dos vistas, «Copias» y «Tareas», y había que
 cruzarlas a ojo para ver el caso que más importa: un sello al día cuyo timer está deshabilitado. Ahora el estado
 de la fila es el **peor** de los dos niveles que da el contrato —como `verificar`, que sale con el peor—, y lo que
-systemd reporta se dice en palabras («en marcha», «deshabilitada: no se dispara sola», «enmascarada»), no como
+systemd reporta se dice en palabras («en marcha», «deshabilitado», «enmascarado»), no como
 `enabled/active`. A la derecha, el **panel de detalle** (`F11`) de la copia elegida: sello, plazos, próxima
 corrida, calendario, timer, último disparo, cuántas veces la saltó systemd y por qué, y los botones de simular y
 correr. En la Papelera y en los Repos, simular y correr actúan sobre quien hace ese trabajo (`espejo` rota la
@@ -37,11 +37,18 @@ autor (apagó la copia 3a el 2026-12-07), no un error, así que se dice como avi
 dice, porque callarlo sería esconderlo. Las dos copias de la nube salen **apagadas**, que es lo que son: no se
 corren desde aquí.
 
-**Ningún aviso va en una franja dentro de la ventana.** Lo que pide atención sin pedir una decisión se dice una
-vez, cuando cambia y no en cada relectura: en la **barra de estado** si la ventana está delante (con un botón que
-lleva a la copia) y en la **notificación de KDE** si está detrás. El resultado de `verificar` va a la barra de
-estado diciendo **qué** avisa («Verificado con avisos: manifiesto hace 35 d»). Mirar los respaldos no abre el
-panel inferior; se abre cuando lo pedido es leer la salida: una simulación, una copia o un fallo.
+**Ningún aviso va en una franja dentro de la ventana.** Lo que pide atención ya está en su fila y en su cifra; si
+cambia con la ventana detrás, va además a la **notificación de KDE**, una vez. El resultado de `verificar` va a la
+barra de estado diciendo **qué** avisa («Verificado con avisos: manifiesto hace 35 d»). Mirar los respaldos no abre
+el panel inferior; se abre cuando lo pedido es leer la salida: una simulación, una copia o un fallo.
+
+**Poco texto.** La ventana dice el dato y el nombre; la explicación está en este archivo y en la ayuda emergente.
+Los estados vacíos son una línea y una acción, los rótulos tienen de una a tres palabras y el texto no se pinta con
+el color de un nivel (en Lliphi Claro el naranja de aviso da 2,83:1 sobre el fondo): el nivel lo dicen la píldora,
+la barra y la palabra. `tests/test_ventana.py::PocoTexto` lo vigila.
+
+**Estrecha.** A 1024 × 640 caben las cinco cifras en un renglón y las seis copias sin desplazar. Por debajo de
+900 px el marco pasa el detalle a un cajón sobre la lista: ahí arranca cerrado y lo abre elegir una copia o `F11`.
 
 ## La ventana no reimplementa nada
 

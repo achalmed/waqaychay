@@ -54,22 +54,13 @@ prueba. Cada vista, los atajos y el porqué, en `studio/README.md`.
 **Licencia MIT y repo público (2026-12-07).** El autor pidió ponerle `LICENSE` y subirlo: lleva el MIT de la casa,
 el mismo archivo que `pichay`, `gui-comun` y los studios, y el remoto es `achalmed/waqaychay` (N 6.7 · RQ-SEC-06).
 
-**La ventana, modernizada (2026-12-24; rama `claude/modernizacion-8804f8`, sin empujar ni fusionar).** Parte del
-programa `meta/programa/08-mantenimiento/modernizacion-escritorio-2026-12-24/` (allí el diagnóstico, las capturas
-de antes y después y las decisiones con su fundamento). Sin perder ninguna función: **«Copias» y «Tareas» son una
-sola lista** —el estado de la fila es el peor de los dos niveles del contrato, como `verificar`; `datos` sigue en la
-versión 1—; cinco cifras arriba, la edad del sello en una barra, panel de detalle con simular y correr, y el
-calendario y el timer en palabras. Lo engañoso, corregido: `verificar` dice **qué** avisa en vez de «lea la salida»
-cada vez, mirar los respaldos no abre el panel inferior, la fila elegida se ve, ningún atajo pisa pegar, guardar
-ni imprimir, y el aviso sale cuando algo cambia (barra de estado con la ventana delante, KDE con ella detrás).
-`studio/muestra.py` y `studio/capturar.py` permiten enseñarla sin nada del autor, y `tests/test_ventana.py` la
-**pulsa**. Todo se hizo y se probó sobre la muestra: no se corrió ninguna copia ni se abrió sobre los datos reales.
-Lo que se ve y los atajos, en `studio/README.md`.
+**La ventana, modernizada (2026-12-24; rama `claude/modernizacion-8804f8`, sin fusionar).** «Copias» y «Tareas» son
+una sola lista (el peor de los dos niveles del contrato, que sigue en la versión 1), con cinco cifras, panel de
+detalle y poco texto. Probada solo sobre `studio/muestra.py`; el detalle, en `studio/README.md`.
 
 ## En curso
 
 Nada: los timers habilitados corren desde aquí, los de la nube están apagados a propósito y la ventana solo lee.
-
 ## Por hacer
 
 - 2026-12-07 · **El manifiesto de sumas y el espejo no usan las mismas exclusiones** (dueño: autor): `manifiesto()`
@@ -83,18 +74,6 @@ Nada: los timers habilitados corren desde aquí, los de la nube están apagados 
 - 2026-12-07 · **Un repo privado del autor guarda sus binarios fuera de git** (dueño: autor): sus PDF, imágenes y
   video están ignorados a propósito (confirmarlos haría crecer su `.git` en un orden de magnitud y, sin remoto, no
   daría ninguna copia fuera del disco interno), así que hoy los protege solo el espejo. Decidir si basta.
-- 2026-12-24 · **Mirar la ventana modernizada sobre los datos reales y fusionar la rama** (dueño: autor, con la
-  sesión de integración del programa): solo se vio sobre la muestra. Antes de fusionar, abrirla de verdad y
-  comprobar que dice lo mismo que `bin/respaldar.sh verificar`.
-- 2026-12-24 · **Sin probar con lector de pantalla** (dueño: sesión de accesibilidad del programa): los nombres
-  accesibles se probaron como texto y el teclado con teclas simuladas; nadie la oyó con Orca.
-- 2026-12-24 · **Estrecheces** (dueño: sesión principal del programa, son del marco): por debajo de unos 900 px el
-  panel de detalle tapa la lista hasta pulsar `F11`; a 1024 × 640 con el detalle abierto las cifras bajan a dos
-  renglones y la sexta copia pide desplazar.
-- 2026-12-24 · **El historial de corridas no está en el contrato** (dueño: autor): la ventana dice la última corrida
-  y cuántas se saltaron, no qué días corrió; un calendario de corridas exigiría ampliar `datos`.
-
-## Futuro
-
-- Una captura de la ventana en su README: ya se puede hacer sin enseñar nada del autor
-  (`studio/capturar.py`, sobre la muestra). Falta decidir si el README la lleva.
+- 2026-12-24 · **Ver la ventana modernizada sobre los datos reales** (dueño: autor): solo se vio sobre la muestra;
+  abrirla y comprobar que dice lo mismo que `bin/respaldar.sh verificar`. Tampoco se oyó con Orca.
+- 2026-12-24 · **Sin historial de corridas** (dueño: autor): un calendario de corridas exigiría ampliar `datos`.
