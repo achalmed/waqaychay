@@ -114,6 +114,12 @@ def main(argv: list[str]) -> int:
     if atendido is not None:
         return atendido
     humo = "--smoke" in argv
+    if "--muestra" in argv:
+        # la ventana sobre datos inventados y un motor de pega: para enseñarla o probarla sin que salga una sola
+        # ruta, repo o carpeta de la papelera del autor, y sin que «Correr» copie nada (studio/muestra.py)
+        import tempfile
+        import muestra
+        muestra.activar(Path(tempfile.mkdtemp(prefix="waqaychay-muestra-")))
     app = Aplicacion(APP_ID, NOMBRE, version=APP_VERSION, organizacion=ORG_NAME, nombre_ajustes=APP_NAME)
     piezas = construir(app)
     app.exponer("descripcionStudio", DESCRIPCION)

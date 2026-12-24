@@ -21,69 +21,15 @@ REPO = Path(__file__).resolve().parents[1]
 STUDIO = REPO / "studio"
 sys.path.insert(0, str(STUDIO))
 
-DATOS_DE_PEGA = {
-    "version": 1,
-    "generado": "2026-12-07T11:00:00Z",
-    "sede": {"montada": True, "archdisk": "/disco", "respaldos": "/disco/respaldos",
-             "papelera_dias": 30, "datos": "/datos"},
-    "copias": [
-        {"orden": "espejo", "unidad": "respaldo-documents", "ultimo": "2026-12-07T10:09:19Z",
-         "edad_horas": 1, "aviso_horas": 24, "vencido_horas": 72, "nivel": "positivo",
-         "nunca": False, "apagada": False, "saltadas": 0, "motivo_salto": "", "porque": ""},
-        {"orden": "manifiesto", "unidad": "integridad-manifiesto", "ultimo": "2026-11-01T06:00:00Z",
-         "edad_horas": 860, "aviso_horas": 840, "vencido_horas": 1680, "nivel": "neutro",
-         "nunca": False, "apagada": False, "saltadas": 3, "motivo_salto": "el disco no estaba puesto",
-         "porque": "systemd la saltó 3 veces desde entonces porque el disco no estaba puesto"},
-        {"orden": "nube", "unidad": "respaldo-nube", "ultimo": None, "edad_horas": None,
-         "aviso_horas": 192, "vencido_horas": 384, "nivel": "inactivo", "nunca": True,
-         "apagada": True, "saltadas": 0, "motivo_salto": "",
-         "porque": "NUNCA ha corrido: no hay ninguna copia fuera de casa"},
-    ],
-    "unidades": [
-        {"nombre": "respaldo-documents", "orden": "espejo", "instalada": True,
-         "ejecutable": "/bin/true", "calendario": "*-*-* 05:00:00", "habilitada": "enabled",
-         "activa": "active", "ultima": "2026-12-07T05:09:11-05:00", "proxima": "2026-12-08T05:00:16-05:00",
-         "apagada": False, "nivel": "positivo", "motivo": ""},
-        {"nombre": "integridad-sqlite", "orden": "sqlite", "instalada": False, "ejecutable": "",
-         "calendario": "", "habilitada": "", "activa": "", "ultima": None, "proxima": None,
-         "apagada": False, "nivel": "neutro", "motivo": "no hay unidad instalada"},
-        {"nombre": "respaldo-nube", "orden": "nube", "instalada": True, "ejecutable": "/bin/true",
-         "calendario": "Sun *-*-* 06:00:00", "habilitada": "disabled", "activa": "inactive",
-         "ultima": None, "proxima": None, "apagada": True, "nivel": "inactivo",
-         "motivo": "apagado a propósito (disabled/inactive)"},
-    ],
-    "papelera": {
-        "dias": 30,
-        "carpetas": [
-            {"fecha": "2026-11-06", "bytes": 1024, "edad_dias": 31, "rota_en_dias": 0, "rota_ya": True},
-            {"fecha": "2026-12-07", "bytes": 2048, "edad_dias": 0, "rota_en_dias": 31, "rota_ya": False},
-        ],
-        "total_bytes": 3072, "carpetas_n": 2,
-    },
-    "repos": {
-        "lista": [
-            {"id": "conremoto", "ruta": "conremoto", "remoto": True, "estado": "OK",
-             "bundles": 0, "ultimo_bundle": None},
-            {"id": "sinremoto", "ruta": "sinremoto", "remoto": False, "estado": "OK+bundle",
-             "bundles": 2, "ultimo_bundle": "2026-12"},
-            {"id": "sinnada", "ruta": "sinnada", "remoto": False, "estado": "OK",
-             "bundles": 0, "ultimo_bundle": None},
-        ],
-        "total": 3, "sin_remoto": 2, "con_bundle": 1, "bundles_por_repo": 2, "lista_presente": True,
-    },
-    "fuera_de_casa": {"hay": False, "apagada": True,
-                      "motivo": "la copia 3a está apagada por decisión del autor (2026-12-07)"},
-}
+import muestra  # noqa: E402  (studio/muestra.py: los datos inventados y el motor de pega)
+
+# La muestra en un instante fijo: lo que se redacta en las pruebas no depende del día en que corren.
+DATOS_DE_PEGA = muestra.datos_de_muestra("normal", muestra.AHORA_DE_PRUEBA)
 
 
-def motor_de_pega(carpeta: Path, cuerpo: str = "", salida: int = 0) -> Path:
-    """Un `respaldar.sh` que imprime lo que se le diga: así la prueba no toca los respaldos de nadie."""
-    p = carpeta / "respaldar.sh"
-    p.write_text("#!/usr/bin/env bash\n"
-                 f"cat <<'JSON'\n{cuerpo or json.dumps(DATOS_DE_PEGA)}\nJSON\n"
-                 f"exit {salida}\n", encoding="utf-8")
-    p.chmod(0o755)
-    return p
+def motor_de_pega(carpeta: Path, cuerpo: str = "", salida: int = 0, caso: str = "normal") -> Path:
+    """El `respaldar.sh` de pega de la muestra, en el instante de las pruebas."""
+    return muestra.motor_de_pega(carpeta, cuerpo, salida, caso=caso, ahora=muestra.AHORA_DE_PRUEBA)
 
 
 class Motor(unittest.TestCase):
@@ -93,19 +39,19 @@ class Motor(unittest.TestCase):
         self.tmp = Path(tempfile.mkdtemp(prefix="waqaychay-studio-"))
         self.addCleanup(lambda: shutil.rmtree(self.tmp, ignore_errors=True))
 
-    def estado(self, cuerpo: str = "", salida: int = 0):
+    def estado(self, cuerpo: str = "", salida: int = 0, caso: str = "normal"):
         from waqaychay_app.services import motor
-        return motor.leer_estado(motor_de_pega(self.tmp, cuerpo, salida))
+        return motor.leer_estado(motor_de_pega(self.tmp, cuerpo, salida, caso))
 
     def test_lee_el_contrato_completo(self):
         e = self.estado()
         self.assertTrue(e.montada)
         self.assertEqual(e.papelera_dias, 30)
-        self.assertEqual(len(e.copias), 3)
-        self.assertEqual(len(e.unidades), 3)
-        self.assertEqual(len(e.papelera), 2)
-        self.assertEqual(e.papelera_bytes, 3072)
-        self.assertEqual(e.repos_sin_remoto, 2)
+        self.assertEqual(len(e.copias), 6)
+        self.assertEqual(len(e.unidades), 6)
+        self.assertEqual(len(e.papelera), 8)
+        self.assertEqual(e.papelera_bytes, sum(c["bytes"] for c in DATOS_DE_PEGA["papelera"]["carpetas"]))
+        self.assertEqual(e.repos_sin_remoto, 3)
 
     def test_un_contrato_de_otra_version_no_se_interpreta(self):
         """Antes negarse que adivinar: si el guion cambia de contrato, la ventana lo dice, no inventa."""
@@ -129,7 +75,7 @@ class Motor(unittest.TestCase):
         """Las dos de la nube están apagadas por decisión del autor: pintarlas como fallo sería mentir,
         y esconderlas, peor. Se cuentan aparte."""
         e = self.estado()
-        self.assertEqual([c.orden for c in e.copias_vivas], ["espejo", "manifiesto"])
+        self.assertEqual([c.orden for c in e.copias_vivas], ["espejo", "manifiesto", "git", "sqlite"])
         self.assertEqual([c.orden for c in e.copias_con_problema], ["manifiesto"])
 
     def test_una_copia_saltada_se_distingue_de_una_copia_al_dia(self):
@@ -139,17 +85,18 @@ class Motor(unittest.TestCase):
         self.assertEqual(e.copias[1].saltadas, 3)
 
     def test_una_unidad_apagada_no_es_una_unidad_con_problema(self):
-        e = self.estado()
-        self.assertEqual([u.nombre for u in e.unidades_con_problema], ["integridad-sqlite"])
+        self.assertEqual(self.estado().unidades_con_problema, ())
+        e = self.estado(caso="rota")            # el timer del espejo deshabilitado; las dos de la nube, apagadas
+        self.assertEqual([u.nombre for u in e.unidades_con_problema], ["respaldo-documents"])
 
     def test_un_repo_sin_remoto_y_sin_bundle_no_esta_en_ninguna_parte(self):
         """Sin remoto y sin bundle, de ese repo no existe copia fuera de su propia carpeta."""
         e = self.estado()
-        self.assertEqual([r.id for r in e.repos_desprotegidos], ["sinnada"])
+        self.assertEqual([r.id for r in e.repos_desprotegidos], ["borradores"])
 
     def test_la_cuenta_atras_de_la_papelera_es_la_de_la_proxima_corrida(self):
         e = self.estado()
-        self.assertEqual([c.fecha for c in e.papelera_rota_ya], ["2026-11-06"])
+        self.assertEqual([c.edad_dias for c in e.papelera_rota_ya], [31])
         self.assertEqual(e.dias_para_rotar, 0)
 
     def test_sin_papelera_no_hay_cuenta_atras_que_inventar(self):

@@ -8,6 +8,7 @@ entorno de pip o de conda no puede cargar los módulos QML de KDE.
 Uso:
     /usr/bin/python3 studio/main.py                      # ejecución normal
     /usr/bin/python3 studio/main.py --smoke              # construye la interfaz y sale (prueba de humo)
+    /usr/bin/python3 studio/main.py --muestra            # sobre datos inventados y un motor de pega: no toca nada real
     /usr/bin/python3 studio/main.py --instalar-lanzador  # el acceso directo del menú de aplicaciones
 """
 
