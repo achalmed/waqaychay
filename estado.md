@@ -69,11 +69,12 @@ gana la vista «Programas» y el diálogo «Ajustar».
 
 **El sistema entero (2026-12-25; lo pidió el autor para su laptop nueva).** `bin/clonar.sh` captura el equipo en el SSD y lo
 trasplanta sobre un Linux recién instalado, con lo que solo debe correr en un equipo en pausa. El espejo deja además el
-inventario de programas. El contrato `datos` pasa a la versión 3 y la ventana gana la vista «Sistema».
+inventario de programas. El contrato `datos` pasa a la versión 3 y la ventana gana la vista «Sistema». Se ensayó entero en
+una máquina virtual con UEFI: captura, negativas, traslado, dos encendidos y despertar. El ensayo destapó dos defectos ya
+corregidos: `update-grub` sale 0 con un menú sin núcleos (ahora se mira el resultado) y `update-initramfs -u` no crea el que falta.
 
 ## Por hacer
 
-- 2026-12-25 · asistente: ensayar `clonar.sh trasplantar` con arranque UEFI en una máquina virtual (hace falta un núcleo legible).
 - 2026-12-25 · autor: la primera captura del sistema, `sudo bin/clonar.sh capturar --aplicar`.
 - 2026-12-07 · **El manifiesto de sumas y el espejo no usan las mismas exclusiones** (dueño: autor): `manifiesto()`
   lleva su propia lista de `-name` y no excluye `.claude/worktrees/`, que el espejo sí excluye, así que RQ-PRE-01

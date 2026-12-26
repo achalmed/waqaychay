@@ -115,6 +115,14 @@ class Clonar(unittest.TestCase):
         self.assertIn("[simulación]", simulado)
         self.assertIn("/usr/lib/systemd/system/tailscaled.service", despues)
 
+    def test_un_menu_sin_nucleo_no_pasa_por_bueno(self):
+        """update-grub sale 0 aunque no encuentre ningún núcleo: el traslado no puede decir «listo»."""
+        r = self.corre("export CLONAR_BIBLIOTECA=1; mkdir -p /ssd/sistema /nueva/boot/grub /nueva/boot/efi/EFI/ubuntu; cp $C /ssd/sistema/; source /ssd/sistema/clonar.sh; set +e;"
+                       "cd /nueva/boot; echo search U-1 > efi/EFI/ubuntu/grub.cfg; echo s > efi/EFI/ubuntu/shimx64.efi; echo 'search U-1' > grub/grub.cfg;"
+                       "arranque_sano /nueva U-1; echo a=$?; printf '\tlinux\t/boot/vmlinuz-7 root=UUID=U-1 ro\n' >> grub/grub.cfg; arranque_sano /nueva U-1; echo b=$?;"
+                       "echo k > vmlinuz-7; arranque_sano /nueva U-1; echo c=$?; echo i > initrd.img-7; arranque_sano /nueva U-1; echo d=$?; arranque_sano /nueva U-2; echo e=$?")
+        self.assertEqual(r.stdout.split(), ["a=1", "b=1", "c=1", "d=0", "e=1"], r.todo)
+
     def test_la_lista_propia_manda(self):
         self.pon("datos/pausar-en-clon.txt", "# mía\nsistema red.service\n")
         r = self.corre("$C dormir", WAQAYCHAY_DATOS="/datos")

@@ -163,7 +163,8 @@ mano puede leerla.
 Con eso, el gestor de dotfiles (la configuración) y `$RESPALDOS_DIR/espejo/home/` (los archivos) se rehace el equipo desde cero.
 
 **Límites.** Solo UEFI y una raíz ext4 única; con cifrado, LVM o `/home` aparte se niega. Las pruebas cubren la captura, el
-vertido y la pausa en un sistema de juguete; el arranque (GRUB, initramfs) se ensaya en una máquina virtual (`estado.md`).
+vertido, la pausa y el menú de arranque en un sistema de juguete. El recorrido entero, con dos encendidos por UEFI, se ensayó
+en una máquina virtual el 2026-12-25 con un Ubuntu mínimo; no se ha probado con «Secure Boot» encendido ni en otra laptop.
 
 ## La ventana
 

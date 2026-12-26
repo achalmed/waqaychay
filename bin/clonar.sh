@@ -28,7 +28,7 @@ MARGEN_KB=$((2 * 1024 * 1024))                             # 2 GB que deben sobr
 dice()  { printf '%s\n' "$*"; }
 paso()  { printf '\n== %s\n' "$*"; }
 aviso() { printf '[aviso] %s\n' "$*" >&2; }
-falla() { printf '[error] %s\n' "$*" >&2; exit "${2:-1}"; }
+falla() { printf '[error] %s\n' "$1" >&2; exit "${2:-1}"; }
 gb()    { awk -v k="$1" 'BEGIN { printf "%.1f GB", k / 1048576 }'; }
 uso()   { sed -n '/^# Uso:/,/^# Salida:/p' "${BASH_SOURCE[0]}" | sed 's/^# \{0,1\}//'; }
 exigir_root() { [ "$(id -u)" = 0 ] || falla "hace falta administrador: sudo $0 $ORDEN …"; }
@@ -246,6 +246,17 @@ verter() {   # DESTINO montado: la imagen encima, con lo que identifica a la nue
   pausar "$d"
   printf 'copia de %s del %s\ntrasladada el %s\n' "$(dato "$FICHA" EQUIPO)" "$(dato "$FICHA" FECHA)" "$(date -Iseconds)" > "$d/etc/waqaychay-clon"
 }
+# update-grub sale 0 aunque escriba un menú sin un solo núcleo (pasó en el ensayo del 2026-12-25): se mira el resultado.
+arranque_sano() {   # RAIZ UUID
+  local d="$1" uuid="$2" nucleo mal=0
+  nucleo="$(sed -n 's|^[[:space:]]*linux[[:space:]]\{1,\}\([^[:space:]]*\).*root=UUID='"$uuid"'.*|\1|p' "$d/boot/grub/grub.cfg" 2>/dev/null | head -1)"
+  if [ -z "$nucleo" ]; then aviso "el menú de arranque no tiene ningún núcleo para esta partición"; mal=1
+  elif [ ! -s "$d$nucleo" ]; then aviso "el menú apunta a un núcleo que no está: $nucleo"; mal=1
+  elif [ ! -s "$d$(dirname "$nucleo")/initrd.img-${nucleo##*vmlinuz-}" ]; then aviso "falta el initramfs de $nucleo"; mal=1; fi
+  grep -qs "$uuid" "$d/boot/efi/EFI/ubuntu/grub.cfg" || { aviso "la partición EFI no apunta a esta instalación"; mal=1; }
+  [ -s "$d/boot/efi/EFI/ubuntu/shimx64.efi" ] || aviso "sin shim firmado: si no arranca, apague «Secure Boot» en la BIOS"
+  return "$mal"
+}
 DESTINO=""
 soltar() { [ -z "$DESTINO" ] || { umount -R "$DESTINO" 2>/dev/null || umount -Rl "$DESTINO" 2>/dev/null || true; rmdir "$DESTINO" 2>/dev/null || true; }; DESTINO=""; }
 trasplantar() {
@@ -290,12 +301,15 @@ trasplantar() {
   local m
   for m in dev proc sys run; do mkdir -p "$DESTINO/$m"; mount --rbind "/$m" "$DESTINO/$m"; mount --make-rslave "$DESTINO/$m"; done
   mkdir -p "$DESTINO/boot/efi"; mount "$efi" "$DESTINO/boot/efi"
-  chroot "$DESTINO" update-initramfs -u -k all || falla "no se pudo rehacer el initramfs" 2
+  local v modo                                             # -u solo rehace el que ya existe; el que falte se crea con -c
+  for m in "$DESTINO"/boot/vmlinuz-*; do
+    [ -f "$m" ] || continue; v="${m##*/vmlinuz-}"; modo=-u; [ -s "$DESTINO/boot/initrd.img-$v" ] || modo=-c
+    chroot "$DESTINO" update-initramfs "$modo" -k "$v" || falla "no se pudo hacer el initramfs de $v" 2
+  done
   chroot "$DESTINO" grub-install --target=x86_64-efi --efi-directory=/boot/efi --bootloader-id=ubuntu --recheck \
     || chroot "$DESTINO" grub-install --target=x86_64-efi --efi-directory=/boot/efi --bootloader-id=ubuntu --no-nvram || falla "grub-install falló" 2
   chroot "$DESTINO" update-grub || falla "update-grub falló" 2
-  local uuid; uuid="$(blkid -o value -s UUID "$PART")"
-  grep -q "$uuid" "$DESTINO/boot/grub/grub.cfg" && grep -q "$uuid" "$DESTINO/boot/efi/EFI/ubuntu/grub.cfg" || falla "el arranque no apunta a $PART" 2
+  arranque_sano "$DESTINO" "$(blkid -o value -s UUID "$PART")" || falla "la copia está puesta, pero no arrancaría. Vuelva a correr la misma orden; si se repite, no apague y pida ayuda con este mensaje" 2
   sync; soltar; trap - EXIT
   paso "listo"
   dice "Apague, quite el USB y encienda: entrará con su usuario y su contraseña de siempre."
