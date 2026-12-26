@@ -9,7 +9,8 @@ cd -- "$(dirname -- "${BASH_SOURCE[0]}")/.."
 PY="${PYTHON:-python3}"
 
 bash -n bin/respaldar.sh
-echo "✓ sintaxis de bin/respaldar.sh"
+bash -n bin/clonar.sh
+echo "✓ sintaxis de bin/"
 
 # La ventana corre con el Python del sistema (el único cuyo Qt carga Kirigami), así que es ese el que tiene
 # que poder compilarla: con $PYTHON apuntando a otro intérprete, un error de sintaxis saldría tarde.

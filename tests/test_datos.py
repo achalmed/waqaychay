@@ -95,9 +95,20 @@ class Datos(unittest.TestCase):
     def test_json_valido_y_versionado(self):
         """Si el contrato cambia de forma, la ventana tiene que poder negarse: por eso lleva versión."""
         d = self.leer()
-        self.assertEqual(d["version"], 2)
+        self.assertEqual(d["version"], 3)
         self.assertEqual(set(d), {"version", "generado", "sede", "copias", "unidades",
-                                  "papelera", "repos", "programas", "ajustes", "fuera_de_casa"})
+                                  "papelera", "repos", "programas", "ajustes", "sistema", "fuera_de_casa"})
+
+    def test_la_copia_del_sistema_se_cuenta(self):
+        """Nunca, hecha y a medias: las tres cosas que la vista «Sistema» tiene que saber decir."""
+        self.assertIsNone(self.leer()["sistema"]["fecha"])
+        s = self.disco / "respaldos" / "sistema"; s.mkdir(parents=True)
+        (s / "captura.txt").write_text("FECHA=2026-12-01T10:00:00-05:00\nEQUIPO=taller\nSISTEMA=Linux de juguete\nKB=2048\n")
+        y = self.leer()["sistema"]
+        self.assertEqual((y["equipo"], y["bytes"], y["a_medias"]), ("taller", 2048 * 1024, False))
+        self.assertGreaterEqual(y["edad_dias"], 0)
+        (s / "EN-CURSO").touch()
+        self.assertTrue(self.leer()["sistema"]["a_medias"])
 
     def test_sale_0_y_da_json_aunque_no_haya_nada(self):
         """Sin SSD, sin sellos, sin unidades y sin listas: un dato que falta no es un error de `datos`.

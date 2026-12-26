@@ -131,6 +131,40 @@ añadir una línea, `instalar --aplicar`: la unidad que hubiera con ese nombre s
 Si un reemplazo de systemd (`<unidad>.timer.d/*.conf`) ya fija la hora o la rotación, manda él: `ajustar` se niega y dice
 cuál es, en vez de aceptar un ajuste que no regiría.
 
+## El sistema entero, y llevarlo a otra laptop
+
+`bin/clonar.sh` guarda el equipo completo (programas, `/etc`, cuentas, llaves, bases de los contenedores y archivos) en
+`$RESPALDOS_DIR/sistema` y lo pone sobre un Linux recién instalado en otra laptop. **No particiona ni formatea**: eso lo hace
+el instalador, y aquí solo se reemplaza el contenido de la partición raíz. Todo simula sin `--aplicar`.
+
+```bash
+bin/clonar.sh revisar                       # si el equipo se puede clonar, cuánto ocupa y si cabe
+sudo bin/clonar.sh capturar --aplicar       # la primera vez copia todo; después, solo lo que cambió
+```
+
+El día del cambio:
+
+1. En la laptop nueva, instale la misma versión de Kubuntu en una sola partición ext4, sin cifrar. Puede convivir con Windows.
+2. En la vieja, `sudo bin/clonar.sh dormir --aplicar`, reinicie y vuelva a correr `capturar`. Así nada cambia después de la copia.
+3. En la nueva, arranque otra vez desde el USB («probar», sin instalar), conecte el disco y ubique la partición con `lsblk`.
+4. Desde la carpeta `sistema` del disco: `sudo bash clonar.sh trasplantar /dev/PARTICIÓN`. Lea lo que haría y repita con
+   `--aplicar`; pide escribir el nombre de la partición. Si se corta, la misma orden sigue donde quedó.
+5. Encienda la nueva sin el USB: entra con el usuario y la contraseña de siempre. Con la vieja ya apagada,
+   `sudo bash clonar.sh despertar --aplicar` y reinicie.
+
+La nueva conserva su `fstab`, su nombre, su machine-id y su partición EFI. Lo que solo debe correr en un equipo a la vez queda
+en pausa: por omisión, `tailscaled` y todos los timers del usuario; la lista propia va en `$WAQAYCHAY_DATOS/pausar-en-clon.txt`,
+una línea `sistema PATRÓN` o `usuario PATRÓN` por unidad. Con una tarjeta NVIDIA, falta `sudo ubuntu-drivers install`.
+
+La copia lleva contraseñas y llaves sin cifrar, igual que el espejo: solo root puede abrirla, pero quien tenga el disco en la
+mano puede leerla.
+
+**Sin clonar.** El espejo diario deja en `$RESPALDOS_DIR/sistema/inventario/` los paquetes de apt, snaps, flatpaks, orígenes de apt y unidades.
+Con eso, el gestor de dotfiles (la configuración) y `$RESPALDOS_DIR/espejo/home/` (los archivos) se rehace el equipo desde cero.
+
+**Límites.** Solo UEFI y una raíz ext4 única; con cifrado, LVM o `/home` aparte se niega. Las pruebas cubren la captura, el
+vertido y la pausa en un sistema de juguete; el arranque (GRUB, initramfs) se ensaya en una máquina virtual (`estado.md`).
+
 ## La ventana
 
 **Waqaychay Studio** (`studio/main.py`) contesta de un golpe lo que antes solo se sabía leyendo registros:

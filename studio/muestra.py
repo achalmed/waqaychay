@@ -181,13 +181,21 @@ def _ajustes() -> list[dict]:
              otro_dueno="")]
 
 
+def _sistema(caso: str, ahora: datetime) -> dict:
+    hay = caso in ("al_dia", "rota")
+    return dict(fecha=_iso(ahora - timedelta(days=4)) if hay else None, edad_dias=4 if hay else None, aviso_dias=30,
+                a_medias=False, equipo="taller" if hay else "", nombre="Kubuntu 26.04 LTS" if hay else "",
+                bytes=96_000_000_000 if hay else 0, inventario=hay,
+                pausa=["red-privada.service", "respaldo-tienda.timer", "tienda.service"])
+
+
 def datos_de_muestra(caso: str = "normal", ahora: datetime | None = None) -> dict:
     """El JSON de `respaldar.sh datos`, inventado. `ahora` fija el instante (las pruebas lo fijan; la ventana no)."""
     if caso not in CASOS:
         raise ValueError(f"«{caso}» no es un caso de la muestra: {', '.join(CASOS)}")
     ahora = ahora or datetime.now(timezone.utc)
     return {
-        "version": 2,
+        "version": 3,
         "generado": _iso(ahora),
         "sede": {"montada": caso != "sin_disco", "archdisk": _SEDE, "respaldos": f"{_SEDE}/respaldos",
                  "papelera_dias": 30, "datos": "/opt/muestra/datos"},
@@ -197,6 +205,7 @@ def datos_de_muestra(caso: str = "normal", ahora: datetime | None = None) -> dic
         "repos": _repos(caso, ahora),
         "programas": _programas(caso, ahora),
         "ajustes": _ajustes(),
+        "sistema": _sistema(caso, ahora),
         "fuera_de_casa": {"hay": False, "apagada": True,
                           "motivo": "la copia 3a está apagada por decisión del autor (2026-12-07)"},
     }

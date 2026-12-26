@@ -15,7 +15,7 @@ lee el diario. El 2026-12-01 el manifiesto se saltó por eso y estuvo 36 días s
 
 Arriba, **cinco cifras** que contestan de un golpe (y llevan, al pulsarlas, a donde se explican): cuántas copias
 están al día, cuándo es la próxima corrida y de cuál, cuánto ocupa la papelera del espejo, cuántos repos no tienen
-remoto y si hay copia fuera de casa. Debajo, cuatro vistas:
+remoto y si hay copia fuera de casa. Debajo, cinco vistas:
 
 | vista | la pregunta que contesta |
 |---|---|
@@ -23,6 +23,7 @@ remoto y si hay copia fuera de casa. Debajo, cuatro vistas:
 | **Programas** (`Ctrl+2`) | las copias que dejó cada programa externo (`programas.tsv`), con su tamaño, su edad y cuáles se van en la próxima corrida |
 | **Papelera** (`Ctrl+3`) | qué hay en la papelera del espejo, cuánto ocupa cada día y cuándo lo borra la próxima corrida de `espejo` |
 | **Repos** (`Ctrl+4`) | qué repos no tienen remoto —los que `respaldar.sh git` empaqueta en bundles— y si su bundle existe; sin remoto y sin bundle, de ese repo no hay copia en ninguna parte |
+| **Sistema** (`Ctrl+5`) | de cuándo es la copia del sistema entero, los pasos para llevarlo a otra laptop y qué queda en pausa. Copiar abre una terminal: la contraseña de administrador no pasa por la ventana |
 
 **Una copia y su timer son una sola fila.** Antes eran dos vistas y había que cruzarlas a ojo para ver el caso que
 más importa: un sello al día cuyo timer está deshabilitado. El estado de la fila es el **peor** de los dos niveles
@@ -72,7 +73,7 @@ periodo está hecho y una copia pedida a mano que no hiciera nada parecería una
 | `Ctrl+D` | simula la copia elegida: ni escribe, ni borra, ni sella |
 | `Ctrl+Intro` | corre la copia elegida de verdad, tras confirmar |
 | `Ctrl+Shift+A` | ajusta la copia elegida: hora, cuánto se guarda y, en un programa, si corre sola; «Ver qué cambia» lo simula |
-| `Ctrl+1` · `Ctrl+2` · `Ctrl+3` · `Ctrl+4` | Copias · Programas · Papelera · Repos |
+| `Ctrl+1` … `Ctrl+5` | Copias · Programas · Papelera · Repos · Sistema |
 | `↑` `↓` `Inicio` `Fin` · `Intro` | en la lista de copias: elegir · simular la elegida |
 | `Ctrl+Shift+O` | abre la papelera del espejo en el gestor de archivos |
 | `Ctrl+T` | escribe en la salida las órdenes de terminal equivalentes |
@@ -95,7 +96,7 @@ en cada corrida y enseñaría a cerrarlo sin leerlo, que es exactamente cómo se
 | `waqaychay_app/aplicacion.py` | la aplicación, el controlador y las acciones (menú, paleta, atajos) |
 | `waqaychay_app/services/motor.py` | la única puerta al guion: lee `datos` y construye los subcomandos |
 | `waqaychay_app/controladores/panel.py` | propiedades y modelos para el QML; redacta, no decide |
-| `waqaychay_app/qml/` | `Main.qml` (cifras, selector y vistas) y, en `componentes/`, las cuatro vistas, el panel de detalle y el diálogo «Ajustar» |
+| `waqaychay_app/qml/` | `Main.qml` (cifras, selector y vistas) y, en `componentes/`, las cinco vistas, el panel de detalle y el diálogo «Ajustar» |
 | `muestra.py` | datos inventados con la forma del contrato y un `respaldar.sh` de pega: cinco casos (`normal`, `al_dia`, `sin_disco`, `vacia`, `rota`) |
 | `capturar.py` | fotografía la ventana sobre la muestra, sin pantalla, en el esquema que se le diga |
 

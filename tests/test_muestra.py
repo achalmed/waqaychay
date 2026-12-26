@@ -49,7 +49,7 @@ class Contrato(unittest.TestCase):
         for grupo in ("copias", "unidades"):
             for clave in d[grupo][0]:
                 self.assertIn(f'"{clave}":%s', guion, f"{grupo}: «{clave}» no sale del guion")
-        for clave in {**d["programas"][0], **d["programas"][0]["copias"][0], **d["ajustes"][0]}:
+        for clave in {**d["programas"][0], **d["programas"][0]["copias"][0], **d["ajustes"][0], **d["sistema"]}:
             self.assertIn(f'"{clave}":', guion, f"«{clave}» no sale del guion")
         self.assertEqual(d["version"], int(re.search(r"^DATOS_VERSION=(\d+)", guion, re.M).group(1)))
 

@@ -10,6 +10,7 @@ Lo que se hace aquí es redactarlo (edades en horas y días, tamaños, fechas le
 
 from __future__ import annotations
 
+import subprocess
 from datetime import datetime
 
 from gui_comun.format import format_size
@@ -29,7 +30,7 @@ ROLES_REPO = ("id", "ruta", "remoto", "estado", "bundles", "ultimoBundle", "desp
 
 ROLES_GUARDADA = ("programa", "grupo", "nombre", "fecha", "tamano", "edad", "salida", "rotaYa", "accesible")
 
-VISTAS = ("copias", "programas", "papelera", "repos")
+VISTAS = ("copias", "programas", "papelera", "repos", "sistema")
 #: La copia de la que depende cada vista que no es la lista de copias: la papelera la rota `espejo` y los bundles
 #: los hace `git`. Así «simular» y «correr» siempre dicen sobre qué actúan, en la vista que sea.
 ORDEN_DE_VISTA = {"papelera": "espejo", "repos": "git"}
@@ -454,6 +455,39 @@ class Panel(QObject):
         self._tareas.proceso(nombre, ["bash", str(motor.PROGRAMA), *argumentos],
                              operacion="escritura" if aplicar else "lectura",
                              al_terminar=lambda *_: self.actualizar())
+
+    # --- el sistema operativo entero ------------------------------------------------------------------
+    @Property("QVariantMap", notify=cambiado)
+    def sistema(self):
+        s = self._estado.sistema if self._estado else None
+        if s is None:
+            return {}
+        if s.a_medias:
+            titulo, nivel = "La última copia quedó a medias", "neutro"
+        elif s.fecha is None:
+            titulo, nivel = "Todavía no hay copia del sistema", "neutro"
+        else:
+            titulo, nivel = f"Copia del {fecha_corta(s.fecha)}", "neutro" if s.edad_dias > s.aviso_dias else "positivo"
+        partes = [s.nombre, s.equipo, format_size(s.bytes) if s.bytes else ""]
+        return dict(titulo=titulo, nivel=nivel, hay=s.fecha is not None and not s.a_medias,
+                    detalle=" · ".join(p for p in partes if p), inventario=s.inventario, pausa=", ".join(s.pausa))
+
+    @Slot()
+    def revisarSistema(self) -> None:
+        """`clonar.sh revisar`: si el equipo se puede clonar y qué cabría; no escribe. Sale 1 cuando algo lo impide."""
+        self.salidaInteresa.emit()
+        self._tareas.proceso("Revisando el sistema", ["bash", str(motor.programa_clonar()), "revisar"],
+                             operacion="lectura", error=False)
+
+    @Slot()
+    def copiarSistema(self) -> None:
+        """Abre una terminal con la copia: la contraseña se escribe allí, y cerrar esta ventana no la corta."""
+        try:
+            subprocess.Popen(motor.orden_en_terminal(), start_new_session=True)
+        except (motor.MotorError, OSError) as e:
+            self._error = str(e)
+            self._consola.escribir(str(e), "error")
+            self.salidaInteresa.emit()
 
     @Slot()
     def comprobar(self) -> None:

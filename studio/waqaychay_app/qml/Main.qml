@@ -19,7 +19,7 @@ VentanaStudio {
     id: ventana
 
     readonly property var panel: studio.panel
-    readonly property var vistas: ["copias", "programas", "papelera", "repos"]
+    readonly property var vistas: ["copias", "programas", "papelera", "repos", "sistema"]
     property string vista: "copias"
     readonly property int indiceVista: Math.max(0, vistas.indexOf(ventana.vista))
 
@@ -90,6 +90,15 @@ VentanaStudio {
             case "ajustar":
                 dialogoAjustar.abrir()
                 break
+            case "confirmar_sistema":
+                ventana.confirmar({
+                    titulo: "Copiar el sistema entero",
+                    consecuencias: "Se abre una terminal que pide su contraseña."
+                                 + " Las bases de datos se detienen un momento al final."
+                                 + " Cierre antes los programas abiertos.",
+                    operacionTexto: "escritura", textoAceptar: "Abrir la terminal", icono: "computer-laptop"
+                }, () => ventana.panel.copiarSistema())
+                break
             case "abrir_papelera":
                 studio.escritorio.abrirCarpeta(ventana.panel.sede + "/papelera")
                 break
@@ -152,7 +161,9 @@ VentanaStudio {
                                    + (ventana.panel.nPapeleraRotaYa > 0 ? " (" + ventana.panel.nPapeleraRotaYa + " se van en la próxima corrida)" : "") },
                     { clave: "repos", texto: "Repos", icono: "folder-git", atajo: "Ctrl+4",
                       descripcion: "Qué repos no tienen remoto y si su bundle existe"
-                                   + (ventana.panel.nReposDesprotegidos > 0 ? " (" + ventana.panel.nReposDesprotegidos + " sin copia)" : "") }
+                                   + (ventana.panel.nReposDesprotegidos > 0 ? " (" + ventana.panel.nReposDesprotegidos + " sin copia)" : "") },
+                    { clave: "sistema", texto: "Sistema", icono: "computer-laptop", atajo: "Ctrl+5",
+                      descripcion: "La copia del sistema operativo entero y cómo llevarla a otra laptop" }
                 ]
                 actual: ventana.vista
                 onElegida: clave => ventana.vista = clave
@@ -180,6 +191,7 @@ VentanaStudio {
                 VistaProgramas { panel: ventana.panel; onElegida: if (ventana.estrecha) ventana.mostrarDetalles = true }
                 VistaPapelera { panel: ventana.panel }
                 VistaRepos { panel: ventana.panel }
+                VistaSistema { panel: ventana.panel; acciones: ventana.acciones }
             }
 
             // Sin datos: se está leyendo, o el guion no pudo darlos. El error dice qué pasó y ofrece volver a mirar.

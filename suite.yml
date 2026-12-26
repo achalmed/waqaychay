@@ -2,7 +2,7 @@
 # Contrato: core/suite.schema.yml; core/suites.py validar lo comprueba y generar escribe los índices y README.
 id: waqaychay
 objetivo: sistema
-resumen: copia 2 en espejo diario al SSD con papelera de 30 días y, a diario con guarda de periodo, manifiesto de sumas, git fsck con bundles e integridad SQLite; instala sus propias unidades desde systemd/*.in, lleva además las copias de programas externos (corre su guion, comprueba, sella y rota por días) y se ajusta con «ajustar»; sella registro/*.ultimo para el doctor (P01–P06) y da el mismo estado en JSON («datos») a su ventana, Waqaychay Studio
+resumen: copia 2 en espejo diario al SSD con papelera de 30 días y, a diario con guarda de periodo, manifiesto de sumas, git fsck con bundles e integridad SQLite; instala sus propias unidades desde systemd/*.in, lleva además las copias de programas externos (corre su guion, comprueba, sella y rota por días) y se ajusta con «ajustar»; copia el sistema operativo entero y lo lleva a otra laptop (bin/clonar.sh, con sudo); sella registro/*.ultimo para el doctor (P01–P06) y da el mismo estado en JSON («datos») a su ventana, Waqaychay Studio
 escribe_en:
 - externo
 - archivos

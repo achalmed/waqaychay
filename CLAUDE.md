@@ -77,6 +77,9 @@ Guía para el asistente. Rige la del raíz (`~/Documents/CLAUDE.md`); aquí solo
   `WAQAYCHAY_DATOS`. `ajustes.txt` se lee clave por clave y nunca con `source`. La rotación va en `ExecStartPost` y no
   dentro de `programa`: así solo corre tras una copia buena y un reemplazo del propio programa puede sustituirla.
 
+- **`bin/clonar.sh` es autónomo**: en la laptop nueva corre desde el SSD, sin `core/`. No particiona ni formatea, y no se le
+  agrega. Pide root: el asistente no lo corre con `--aplicar`; se prueba con `tests/test_clonar.py` y en máquina virtual.
+
 ## Trampas
 
 - **Un render de prueba va a otro sitio con `SYSTEMD_UNIDADES_DIR`**; desde un worktree, `instalar --aplicar` se niega a

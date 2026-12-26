@@ -27,7 +27,7 @@ from waqaychay_app.rutas import QML_DIR, RECURSOS_DIR
 
 APP_ID = "waqaychay"
 NOMBRE = "Waqaychay"
-APP_VERSION = "1.1.0"
+APP_VERSION = "1.2.0"
 ORG_NAME = "EdisonAchalma"
 APP_NAME = "Waqaychay"
 DESCRIPCION = ("Qué copia está al día y si va a volver a correr, qué guarda la papelera del espejo y qué repos "
@@ -59,7 +59,8 @@ TERMINAL = ("Lo mismo sin la ventana, desde la terminal:",
             "  bin/respaldar.sh datos              # lo que lee esta ventana, en JSON",
             "  bin/respaldar.sh --dry-run espejo   # qué copiaría y qué rotaría, sin escribir",
             "  bin/respaldar.sh espejo             # la copia de verdad",
-            "  bin/respaldar.sh ajustar espejo --hora 05:00 --guardar 30   # simula; con --aplicar lo cambia")
+            "  bin/respaldar.sh ajustar espejo --hora 05:00 --guardar 30   # simula; con --aplicar lo cambia",
+            "  sudo bin/clonar.sh capturar --aplicar   # el sistema operativo entero")
 
 
 def construir(app: Aplicacion) -> dict:
@@ -100,9 +101,16 @@ def construir(app: Aplicacion) -> dict:
             ("copias", "&Copias", "drive-harddisk", "Cada copia con su sello, su edad y su próxima corrida"),
             ("programas", "P&rogramas", "view-list-details", "Las copias guardadas de cada programa y cuál se borra"),
             ("papelera", "&Papelera", "user-trash", "Qué apartó el espejo cada día y cuándo se borra"),
-            ("repos", "&Repos", "folder-git", "Qué repos no tienen remoto y si su bundle existe")), start=1):
+            ("repos", "&Repos", "folder-git", "Qué repos no tienen remoto y si su bundle existe"),
+            ("sistema", "&Sistema", "computer-laptop", "La copia del sistema operativo entero y cómo llevarla a otra laptop")), start=1):
         acciones.registrar(f"vista.{vista}", texto, icono, f"Ctrl+{i}", "Ver", marcable=True, descripcion=que,
                            al_disparar=lambda *_, v=vista: interfaz.pedir.emit("vista", {"nombre": v}))
+    acciones.registrar("sistema.revisar", "Re&visar el sistema", "document-preview", "", "Respaldos",
+                       al_disparar=lambda *_: panel.revisarSistema(),
+                       descripcion="Dice si este equipo se puede clonar, cuánto ocupa y si cabe; no escribe")
+    acciones.registrar("sistema.copiar", "Copiar el sis&tema…", "computer-laptop", "", "Respaldos",
+                       al_disparar=lambda *_: interfaz.pedir.emit("confirmar_sistema", {}),
+                       descripcion="Copia el sistema entero al disco, en una terminal que pide su contraseña", operacion="escritura")
     acciones.registrar("papelera.abrir", "Abrir la &papelera", "folder-open",
                        "Ctrl+Shift+O", "Archivo",
                        al_disparar=lambda *_: interfaz.pedir.emit("abrir_papelera", {}),
@@ -119,8 +127,8 @@ def construir(app: Aplicacion) -> dict:
     acciones.definir_menus([
         ("&Archivo", ["papelera.abrir", "|", "app.salir"]),
         ("&Respaldos", ["estado.actualizar", "estado.verificar", "|", "copia.simular", "copia.correr", "copia.comprobar",
-                         "|", "copia.ajustar"]),
-        ("&Ver", ["vista.copias", "vista.programas", "vista.papelera", "vista.repos", "|", "ventana.detalles", "ventana.inferior",
+                         "|", "copia.ajustar", "|", "sistema.revisar", "sistema.copiar"]),
+        ("&Ver", ["vista.copias", "vista.programas", "vista.papelera", "vista.repos", "vista.sistema", "|", "ventana.detalles", "ventana.inferior",
                   "|", "ventana.pantalla_completa"]),
         ("&Herramientas", ["ventana.paleta", "estado.terminal"]),
         ("A&yuda", ["app.acerca"]),
@@ -137,11 +145,13 @@ def construir(app: Aplicacion) -> dict:
         acciones.habilitar("copia.correr", libre and panel.hayDatos and panel.ordenSePuedeCorrer)
         acciones.habilitar("copia.comprobar", libre and panel.esPrograma and panel.montada)
         acciones.habilitar("copia.ajustar", libre and bool(panel.ajuste))
+        acciones.habilitar("sistema.revisar", libre)
+        acciones.habilitar("sistema.copiar", libre and panel.hayDatos and panel.montada)
         acciones.habilitar("papelera.abrir", panel.hayDatos and panel.montada)
         # el nombre de la copia va en la orden: en el menú, la barra y la paleta se lee sobre qué actúa
         acciones.accion("copia.simular").texto = f"&Simular «{panel.orden}»"
         acciones.accion("copia.correr").texto = f"&Correr «{panel.orden}»…"
-        for vista in ("copias", "programas", "papelera", "repos"):
+        for vista in ("copias", "programas", "papelera", "repos", "sistema"):
             acciones.marcar(f"vista.{vista}", panel.vista == vista)
     tareas.cambiada.connect(estado)
     panel.cambiado.connect(estado)

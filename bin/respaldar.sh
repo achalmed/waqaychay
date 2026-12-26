@@ -267,6 +267,9 @@ espejo() {
     # El crontab no es un archivo de $HOME, así que no entra en `home/`: va al lado, en la raíz del espejo.
     mkdir -p -- "$SEDE/espejo"
     if ! crontab -l > "$SEDE/espejo/crontab.txt" 2>/dev/null; then : > "$SEDE/espejo/crontab.txt"; fi   # sin crontab: vacío
+    # La lista de programas instalados, para rehacer el equipo si no hay copia del sistema entero. Un inventario que
+    # falla no invalida el espejo.
+    CLONAR_SISTEMA_DIR="$SEDE/sistema" bash "$AQUI/bin/clonar.sh" inventario >> "$LOG_SSD" 2>&1 || log_warn "no se pudo escribir el inventario de programas"
   fi
   local corte; corte="$(date -d "$PAPELERA_DIAS days ago" +%F)"
   for d in "$SEDE"/papelera/[0-9][0-9][0-9][0-9]-[0-9][0-9]-[0-9][0-9]; do
@@ -1019,7 +1022,7 @@ estado_sello() {   # ORDEN AVISO VENCIDO → S_*; el veredicto del sello, calcul
 # Solo lee: no crea la sede, no sella, no borra y no habla con systemd más de lo que ya hace `verificar`. Sale 0
 # aunque falte todo: un sello que no existe, un disco sin montar y una unidad sin instalar son datos, no errores.
 # Sin dependencias (ni jq ni python): JSON a mano, con `json_cadena` escapando lo imprescindible.
-DATOS_VERSION=2
+DATOS_VERSION=3
 
 datos_sede() {
   local montada=false ruta="$RESPALDOS_DIR"
@@ -1193,6 +1196,32 @@ datos_ajustes() {
   printf ']'
 }
 
+# El sistema operativo entero (bin/clonar.sh): se copia a mano, porque pide la contraseña de administrador. Aquí solo se
+# cuenta de cuándo es la copia; sin el SSD puesto queda la fecha del sello.
+SISTEMA_AVISO_D=30
+sistema_estado() {   # → Y_FECHA, Y_DIAS (vacíos si nunca), Y_MEDIAS, Y_EQUIPO, Y_NOMBRE, Y_BYTES
+  local f="${SEDE:-}/sistema/captura.txt" kb
+  Y_FECHA=""; Y_DIAS=""; Y_MEDIAS=0; Y_EQUIPO=""; Y_NOMBRE=""; Y_BYTES=0
+  if [ -n "${SEDE:-}" ] && [ -f "$f" ]; then
+    Y_FECHA="$(sed -n 's/^FECHA=//p' "$f")"; Y_EQUIPO="$(sed -n 's/^EQUIPO=//p' "$f")"; Y_NOMBRE="$(sed -n 's/^SISTEMA=//p' "$f")"
+    kb="$(sed -n 's/^KB=//p' "$f")"; [[ "$kb" =~ ^[0-9]+$ ]] && Y_BYTES=$((kb * 1024))
+  elif [ -f "$REG/sistema.ultimo" ]; then Y_FECHA="$(head -1 "$REG/sistema.ultimo")"; fi
+  [ -n "${SEDE:-}" ] && [ -e "$SEDE/sistema/EN-CURSO" ] && Y_MEDIAS=1
+  if [ -n "$Y_FECHA" ] && kb="$(date -d "$Y_FECHA" +%s 2>/dev/null)"; then Y_DIAS=$(( ($(date +%s) - kb) / 86400 )); else Y_FECHA=""; fi
+  return 0
+}
+datos_sistema() {
+  local inv=false p coma=""
+  sistema_estado
+  [ -n "${SEDE:-}" ] && [ -f "$SEDE/sistema/inventario/apt.txt" ] && inv=true
+  printf '"sistema":{"fecha":%s,"edad_dias":%s,"aviso_dias":%s,"a_medias":%s,"equipo":%s,"nombre":%s,"bytes":%s,"inventario":%s,"pausa":[' \
+    "$([ -n "$Y_FECHA" ] && json_cadena "$Y_FECHA" || printf null)" "${Y_DIAS:-null}" "$SISTEMA_AVISO_D" \
+    "$([ "$Y_MEDIAS" = 1 ] && printf true || printf false)" "$(json_cadena "$Y_EQUIPO")" "$(json_cadena "$Y_NOMBRE")" "$Y_BYTES" "$inv"
+  while read -r p; do [ -n "$p" ] || continue; printf '%s%s' "$coma" "$(json_cadena "$p")"; coma=","; done \
+    < <(WAQAYCHAY_DATOS="$DATOS" CLONAR_SISTEMA_DIR="${SEDE:-/nada}/sistema" bash "$AQUI/bin/clonar.sh" en-pausa 2>/dev/null || true)
+  printf ']}'
+}
+
 datos() {
   LOG_TODO_STDERR=true            # lo del logger, a stderr: la salida estándar es JSON y nada más
   sede_leer || SEDE=""            # fija SEDE solo si el SSD está montado; no crea nada
@@ -1204,6 +1233,7 @@ datos() {
   datos_repos; printf ','
   datos_programas; printf ','
   datos_ajustes; printf ','
+  datos_sistema; printf ','
   datos_fuera_de_casa
   printf '}\n'
   return 0
@@ -1252,6 +1282,13 @@ verificar() {
       *)        log_warn "$orden: último sello hace ${S_EDAD} h (aviso a las ${aviso} h)${S_PORQUE:+ · $S_PORQUE}"; [ "$estado" -lt 1 ] && estado=1 ;;
     esac
   done
+
+  # El sistema entero se copia a mano: que falte o sea viejo se dice, y no cuenta como fallo.
+  sede_leer || SEDE=""; sistema_estado
+  if [ "$Y_MEDIAS" = 1 ]; then log_warn "sistema: la última copia quedó a medias; repítala con: sudo bin/clonar.sh capturar --aplicar"; [ "$estado" -lt 1 ] && estado=1
+  elif [ -z "$Y_FECHA" ]; then log_info "sistema: todavía no hay copia del sistema entero (sudo bin/clonar.sh capturar --aplicar)"
+  elif [ "$Y_DIAS" -gt "$SISTEMA_AVISO_D" ]; then log_info "sistema: la copia es de hace $Y_DIAS días"
+  else log_ok "sistema: copia de hace $Y_DIAS días"; fi
 
   case "$estado" in
     0) log_ok "todas las unidades en pie, ningún sello vencido y la copia 3a al día" ;;

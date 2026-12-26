@@ -15,6 +15,7 @@ vuelve a calcular nada aquí.
 from __future__ import annotations
 
 import json
+import shutil
 import subprocess
 from dataclasses import dataclass, field
 from pathlib import Path
@@ -24,7 +25,7 @@ from waqaychay_app.rutas import PROGRAMA
 # `datos` mide la papelera con `du` sobre el SSD externo: decenas de segundos en frío es normal, y una copia
 # lanzada desde la ventana (el espejo entero) puede tardar mucho más, así que cada una lleva su propio límite.
 TIEMPO_LIMITE = 900
-VERSION_CONTRATO = 2         # «version» de `respaldar.sh datos`; si sube, esta ventana ya no lo entiende
+VERSION_CONTRATO = 3         # «version» de `respaldar.sh datos`; si sube, esta ventana ya no lo entiende
 
 #: Los subcomandos que escriben, por orden de sello. `verificar` y `datos` no están: solo leen.
 ORDENES = ("espejo", "manifiesto", "git", "sqlite", "nube", "nube-check")
@@ -144,6 +145,21 @@ class Ajuste:
 
 
 @dataclass(frozen=True)
+class Sistema:
+    """La copia del sistema operativo entero (bin/clonar.sh). `pausa`: lo que el traslado deja sin encender."""
+
+    fecha: str | None
+    edad_dias: int | None
+    aviso_dias: int
+    a_medias: bool
+    equipo: str
+    nombre: str
+    bytes: int
+    inventario: bool
+    pausa: tuple[str, ...]
+
+
+@dataclass(frozen=True)
 class Repo:
     """Un repo de la lista del autor. Sin remoto, su única copia es el bundle del SSD."""
 
@@ -185,6 +201,7 @@ class Estado:
     lista_repos_presente: bool = False
     programas: tuple[Programa, ...] = field(default_factory=tuple)
     ajustes: tuple[Ajuste, ...] = field(default_factory=tuple)
+    sistema: Sistema | None = None
     copia_fuera: bool = False
     nube_apagada: bool = False
     motivo_fuera: str = ""
@@ -273,6 +290,7 @@ def leer_estado(programa: Path | None = None, progress_cb=None, cancel_cb=None, 
         programas=tuple(Programa(**{**p, "copias": tuple(CopiaGuardada(**c) for c in p["copias"])})
                         for p in d["programas"]),
         ajustes=tuple(Ajuste(**a) for a in d["ajustes"]),
+        sistema=Sistema(**{**d["sistema"], "pausa": tuple(d["sistema"]["pausa"])}),
         copia_fuera=fuera["hay"], nube_apagada=fuera["apagada"], motivo_fuera=fuera["motivo"],
     )
 
@@ -314,3 +332,18 @@ def orden_ajustar(orden: str, hora: str = "", guardar: int = 0, encendida: bool 
 def orden_verificar() -> list[str]:
     """`verificar` no escribe nunca: es la comprobación, y sale 2 si algún respaldo no está corriendo."""
     return ["verificar"]
+
+
+def programa_clonar() -> Path:
+    """El guion del sistema entero vive junto al motor."""
+    return PROGRAMA.with_name("clonar.sh")
+
+
+def orden_en_terminal() -> list[str]:
+    """La copia del sistema, en una terminal aparte: pide la contraseña de administrador, y la ventana no la toca."""
+    orden = ["sudo", "bash", str(programa_clonar()), "capturar", "--aplicar"]
+    if konsole := shutil.which("konsole"):
+        return [konsole, "--hold", "-e", *orden]
+    if otra := shutil.which("x-terminal-emulator"):
+        return [otra, "-e", *orden]
+    raise MotorError("no encuentro una terminal; corra: " + " ".join(orden))

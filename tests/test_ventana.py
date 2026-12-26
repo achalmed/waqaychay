@@ -199,6 +199,24 @@ informe["llamadas"] = llamadas()
         self.assertIn("--dry-run programa tienda", i["llamadas"])
         self.assertIn("comprobar tienda", i["llamadas"])
 
+    def test_el_sistema_se_ve_y_la_copia_va_a_una_terminal(self):
+        i = self.recorrer('''
+from waqaychay_app.controladores import panel as mod
+abiertas = []
+mod.subprocess.Popen = lambda orden, **k: abiertas.append(orden)
+acciones.ejecutar("vista.sistema"); pasar(300)
+informe["titulo"] = hijo("tituloSistema").property("text")
+informe["pausa"] = hijo("pausaSistema").property("text")
+acciones.ejecutar("sistema.copiar"); pasar(300)
+informe["sin_confirmar"] = len(abiertas)
+panel.copiarSistema()
+informe["orden"] = abiertas[-1][-5:]
+''')
+        self.assertEqual(i["titulo"], "Todavía no hay copia del sistema")
+        self.assertIn("tienda.service", i["pausa"])
+        self.assertEqual(i["sin_confirmar"], 0)
+        self.assertEqual([i["orden"][0], *i["orden"][-2:]], ["sudo", "capturar", "--aplicar"])
+
     def test_ajustar_solo_manda_lo_que_cambia_y_simula_antes(self):
         i = self.recorrer('''
 from PySide6.QtCore import QMetaObject, Qt
@@ -232,7 +250,7 @@ informe["detalle"] = panel.detalle
 ''')
         filas = {f["orden"]: f for f in i["filas"]}
         self.assertEqual(list(filas), ["espejo", "manifiesto", "git", "sqlite", "nube", "nube-check", "tienda", "foro"])
-        self.assertEqual(i["vistas"], ["copias", "programas", "papelera", "repos"])
+        self.assertEqual(i["vistas"], ["copias", "programas", "papelera", "repos", "sistema"])
         self.assertEqual(filas["espejo"]["estado"], "al día")
         self.assertEqual(filas["espejo"]["timer"], "en marcha")
         self.assertEqual(filas["espejo"]["calendario"], "cada día a las 05:00")

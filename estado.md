@@ -67,8 +67,14 @@ ningún repo. Ahora se declaran en `programas.tsv`, con `programa`, `rotar` y `c
 cuánto se guarda y si corre sola, también en las copias propias. El contrato `datos` pasa a la versión 2. La ventana
 gana la vista «Programas» y el diálogo «Ajustar».
 
+**El sistema entero (2026-12-25; lo pidió el autor para su laptop nueva).** `bin/clonar.sh` captura el equipo en el SSD y lo
+trasplanta sobre un Linux recién instalado, con lo que solo debe correr en un equipo en pausa. El espejo deja además el
+inventario de programas. El contrato `datos` pasa a la versión 3 y la ventana gana la vista «Sistema».
+
 ## Por hacer
 
+- 2026-12-25 · asistente: ensayar `clonar.sh trasplantar` con arranque UEFI en una máquina virtual (hace falta un núcleo legible).
+- 2026-12-25 · autor: la primera captura del sistema, `sudo bin/clonar.sh capturar --aplicar`.
 - 2026-12-07 · **El manifiesto de sumas y el espejo no usan las mismas exclusiones** (dueño: autor): `manifiesto()`
   lleva su propia lista de `-name` y no excluye `.claude/worktrees/`, que el espejo sí excluye, así que RQ-PRE-01
   falla siempre en el doctor. Lo limpio es que `manifiesto()` lea `excluir-espejo.txt`, pero cambia qué queda bajo
