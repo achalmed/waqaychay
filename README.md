@@ -7,10 +7,10 @@ estado: activo
 <!-- suite:inicio -->
 **Suite `waqaychay`** · objetivo *sistema* · estado *activo* · - · interfaz cli+gui
 
-copia 2 en espejo diario al SSD con papelera de 30 días y, a diario con guarda de periodo, manifiesto de sumas, git fsck con bundles e integridad SQLite; instala sus propias unidades desde systemd/*.in, sella registro/*.ultimo para el doctor (P01–P06) y da el mismo estado en JSON («datos») a su ventana, Waqaychay Studio
+copia 2 en espejo diario al SSD con papelera de 30 días y, a diario con guarda de periodo, manifiesto de sumas, git fsck con bundles e integridad SQLite; instala sus propias unidades desde systemd/*.in, lleva además las copias de programas externos (corre su guion, comprueba, sella y rota por días) y se ajusta con «ajustar»; copia el sistema operativo entero y lo lleva a otra laptop (bin/clonar.sh, con sudo); sella registro/*.ultimo para el doctor (P01–P06) y da el mismo estado en JSON («datos») a su ventana, Waqaychay Studio
 
 - Escribe en: externo, archivos · simula por defecto: no
-- Entrada: ~/Documents, ~/Zotero, ~/Pictures, ~/Videos, ~/.dotfiles, koreader-respaldo, osint-autoauditoria, ~/Music, ~/Templates, ~/Downloads y ~/.config/systemd/user; de WAQAYCHAY_DATOS: repos.txt, incluir-nube.txt y excluir-nube.txt (generados del manifiesto del autor)
+- Entrada: ~/Documents, ~/Zotero, ~/Pictures, ~/Videos, ~/.dotfiles, koreader-respaldo, osint-autoauditoria, ~/Music, ~/Templates, ~/Downloads y ~/.config/systemd/user; de WAQAYCHAY_DATOS: repos.txt, incluir-nube.txt y excluir-nube.txt (generados del manifiesto del autor), programas.tsv (los programas con guion de copia propio) y ajustes.txt (lo escribe «ajustar»)
 - Depende de: gui-comun (paquete gui_comun 4.6 o posterior, solo la ventana), python3-pyside6 y qml6-module-org-kde-kirigami (solo la ventana), core/env.sh, core/shell-lib/logger.sh, core/py-common/manifiesto.py, rsync, git, python3, restic (solo nube; apagada por decisión del autor el 2026-12-07)
 - Nota: la ventana (studio/, Waqaychay Studio) lee el JSON de «respaldar.sh datos» y no reimplementa nada: el guion es la única puerta de escritura. Sale de meta/respaldos el 2026-12-07 para poder publicarse; los datos del autor (repos.txt, incluir-nube.txt, excluir-nube.txt y registro/) se quedan en WAQAYCHAY_DATOS, fuera de esta herramienta. La corren cuatro timers habilitados —respaldo-documents, integridad-manifiesto, integridad-git e integridad-sqlite, los tres de fijeza a diario con guarda de periodo— y dos apagadas a propósito, respaldo-nube y respaldo-nube-check (el autor no quiere copia en nube por ahora); las seis salen de systemd/*.in con «respaldar.sh instalar» y solo borra en la rotación declarada y dentro de la sede
 
@@ -25,7 +25,7 @@ bin/respaldar.sh instalar
 studio/main.py
 ```
 
-<sub>Bloque generado desde `suite.yml` por `core/suites.py generar` (2026-12-07); no se edita a mano.</sub>
+<sub>Bloque generado desde `suite.yml` por `core/suites.py generar` (2026-12-25); no se edita a mano.</sub>
 <!-- suite:fin -->
 
 <!-- suites:inicio -->
@@ -35,7 +35,7 @@ Suites de esta carpeta (1); índice global en `meta/INDICE_SCRIPTS.md`. Patrón:
 |---|---|---|---|---|---|---|---|
 | `waqaychay` | [waqaychay](./) | sistema | externo, archivos | no |  | activo | `···` |
 
-<sub>Bloque generado desde los `suite.yml` por `core/suites.py generar` (2026-12-07); no se edita a mano.</sub>
+<sub>Bloque generado desde los `suite.yml` por `core/suites.py generar` (2026-12-25); no se edita a mano.</sub>
 <!-- suites:fin -->
 
 **Waqaychay** («guardar, conservar») hace una sola cosa: que no se pierda nada. Es la herramienta de preservación del
