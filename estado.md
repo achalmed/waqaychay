@@ -1,7 +1,7 @@
 ---
 tipo: estado
 estado: activo
-actualizado: 2026-12-24
+actualizado: 2026-12-25
 ---
 # estado — waqaychay
 
@@ -61,6 +61,12 @@ detalle y poco texto. Probada solo sobre `studio/muestra.py`; el detalle, en `st
 ## En curso
 
 Nada: los timers habilitados corren desde aquí, los de la nube están apagados a propósito y la ventana solo lee.
+**Las copias de otros programas y los ajustes (2026-12-25; lo pidió el autor).** Dos programas llevaban su respaldo con
+guion y timer propios que Waqaychay no conocía: si dejaban de correr, nadie lo decía aquí, y sus unidades no estaban en
+ningún repo. Ahora se declaran en `programas.tsv`, con `programa`, `rotar` y `comprobar`, y `ajustar` cambia la hora,
+cuánto se guarda y si corre sola, también en las copias propias. El contrato `datos` pasa a la versión 2. La ventana
+gana la vista «Programas» y el diálogo «Ajustar».
+
 ## Por hacer
 
 - 2026-12-07 · **El manifiesto de sumas y el espejo no usan las mismas exclusiones** (dueño: autor): `manifiesto()`

@@ -64,6 +64,11 @@ las comprobaciones de integridad que demuestran que lo copiado sigue siendo lo q
 | `bin/respaldar.sh instalar` | renderiza `systemd/*.in` en `~/.config/systemd/user`, habilita los cuatro timers y deja apagados los de `APAGADAS` | a mano; simula sin `--aplicar` |
 | `bin/respaldar.sh desinstalar` | los detiene y los borra | a mano; simula sin `--aplicar` |
 
+| `bin/respaldar.sh programa ID` | la copia de un programa externo: corre **su** guion, comprueba lo que dejó (`SHA256SUMS` o el comprimido) y sella | la hora de cada uno |
+| `bin/respaldar.sh rotar ID` | borra las copias de ese programa que pasaron de sus días; nunca deja menos de tres ni toca lo guardado a mano | tras cada copia buena (`ExecStartPost`) |
+| `bin/respaldar.sh comprobar ID` | vuelve a leer la última copia de ese programa; no escribe | a mano |
+| `bin/respaldar.sh ajustar COPIA …` | `--hora HH:MM`, `--guardar N` y, en un programa, `--encender` o `--apagar` | a mano; simula sin `--aplicar` |
+
 Cada corrida deja un sello ISO 8601 en `registro/<orden>.ultimo`, que el doctor lee **aunque el SSD no esté montado**.
 Con `--dry-run` simula: no escribe, no borra y no sella.
 
@@ -75,7 +80,7 @@ rsync -a "$RESPALDOS_DIR/espejo/home/" "$HOME/"
 ```
 
 Solo borra en las rotaciones declaradas (papelera a los 30 días, volcados `n = 8`, bundles `n = 2` por repo,
-manifiestos 12) y **solo dentro de la sede**: `borrar_rotado()` se niega a borrar fuera de ella.
+manifiestos 12, y los días de cada programa; todas se cambian con `ajustar`) y **solo dentro de la sede**: `borrar_rotado()` se niega a borrar fuera de ella.
 
 ## Estructura
 
@@ -83,7 +88,7 @@ manifiestos 12) y **solo dentro de la sede**: `borrar_rotado()` se niega a borra
 |---|---|
 | `bin/respaldar.sh` | la herramienta entera: los seis subcomandos, `verificar`, `datos`, `instalar` y `desinstalar` |
 | `studio/` | Waqaychay Studio, la ventana; lee `datos` y lanza subcomandos (`studio/README.md`) |
-| `systemd/*.in` | las plantillas de las seis unidades; la instalada es un producto y no se edita (N 7.2) |
+| `systemd/*.in` | las plantillas de las seis unidades propias y la de los programas (`programa.*.in`); la instalada es un producto y no se edita (N 7.2) |
 | `excluir-espejo.txt` | lo que el espejo no copia, genérico |
 | `suite.yml` | el contrato de suite (`core/suite.schema.yml`) |
 | `tests/` | simulación, destino de solo lectura, SSD sin montar, el contrato de `datos` y la ventana |
@@ -107,6 +112,24 @@ autor del 2026-12-07: no quiere copia en la nube por ahora. El código y las uni
 es habilitar un timer, no reescribir un programa. `verificar` no las toma por fallo —están apagadas a propósito— pero
 sigue avisando de que **no hay ninguna copia fuera de casa**: las dos que hay viven en la misma habitación, y un robo,
 un incendio o un cifrado se las lleva juntas. Ese aviso es un riesgo aceptado, no un error que esconder.
+
+## Las copias de otros programas
+
+Un programa con base de datos sabe volcarse a sí mismo: aquí **no se reimplementa su volcado**. Se le lleva la hora, los
+días que se guarda, la comprobación, el sello y el aviso si dejó de correr. Se declaran en
+`$WAQAYCHAY_DATOS/programas.tsv` (privado), separados por tabuladores y sin campos vacíos:
+
+```text
+# id	unidad	orden	destino	patron	hora	guarda	estado	simular
+tienda	respaldo-tienda	tienda/respaldar.sh	servicios/tienda	@	03:00	6	encendida	--simular
+```
+
+`orden` es relativa a `~/Documents`; `destino`, a `$RESPALDOS_DIR`; `patron` es el nombre de cada copia con `@` en lugar de
+`AAAA-MM-DD_HHMM`; `guarda` son días (0 = la rota su propio guion); `simular`, la bandera con que simula, o `-`. Después de
+añadir una línea, `instalar --aplicar`: la unidad que hubiera con ese nombre se guarda en `unidades-anteriores/`.
+
+Si un reemplazo de systemd (`<unidad>.timer.d/*.conf`) ya fija la hora o la rotación, manda él: `ajustar` se niega y dice
+cuál es, en vez de aceptar un ajuste que no regiría.
 
 ## La ventana
 

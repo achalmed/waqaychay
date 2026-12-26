@@ -73,7 +73,14 @@ Guía para el asistente. Rige la del raíz (`~/Documents/CLAUDE.md`); aquí solo
 - **Simula por defecto donde se pueda**: `--dry-run` no escribe, no borra y no sella.
 - Repo **público** (`achalmed/waqaychay`) con **licencia MIT** (N 6.7); los datos del autor, fuera, por `WAQAYCHAY_DATOS`.
 
+- **Los programas externos se declaran, no se escriben aquí**: `programas.tsv` y `ajustes.txt` viven en
+  `WAQAYCHAY_DATOS`. `ajustes.txt` se lee clave por clave y nunca con `source`. La rotación va en `ExecStartPost` y no
+  dentro de `programa`: así solo corre tras una copia buena y un reemplazo del propio programa puede sustituirla.
+
 ## Trampas
+
+- **Un render de prueba va a otro sitio con `SYSTEMD_UNIDADES_DIR`**; desde un worktree, `instalar --aplicar` se niega a
+  tocar las unidades reales (el 2026-12-25 un ensayo las dejó unos segundos apuntando a una copia de trabajo).
 
 - **Las pruebas no dependen de pytest**: `tests/run.sh` usa pytest si está y `unittest` si no. Una
   migración de conda en otra sesión dejó la máquina sin pytest en ningún intérprete a media verificación. Las

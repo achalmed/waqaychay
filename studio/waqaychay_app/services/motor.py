@@ -24,7 +24,7 @@ from waqaychay_app.rutas import PROGRAMA
 # `datos` mide la papelera con `du` sobre el SSD externo: decenas de segundos en frío es normal, y una copia
 # lanzada desde la ventana (el espejo entero) puede tardar mucho más, así que cada una lleva su propio límite.
 TIEMPO_LIMITE = 900
-VERSION_CONTRATO = 1         # «version» de `respaldar.sh datos`; si sube, esta ventana ya no lo entiende
+VERSION_CONTRATO = 2         # «version» de `respaldar.sh datos`; si sube, esta ventana ya no lo entiende
 
 #: Los subcomandos que escriben, por orden de sello. `verificar` y `datos` no están: solo leen.
 ORDENES = ("espejo", "manifiesto", "git", "sqlite", "nube", "nube-check")
@@ -105,6 +105,45 @@ class CarpetaPapelera:
 
 
 @dataclass(frozen=True)
+class CopiaGuardada:
+    """Una copia de un programa externo, tal como está en el disco."""
+
+    nombre: str
+    fecha: str
+    bytes: int
+    edad_dias: int
+    rota_ya: bool
+
+
+@dataclass(frozen=True)
+class Programa:
+    """Un programa con su propio guion de copia. `guarda_dias` 0 es que la rota él mismo; `sueltas`, lo que hay en
+    su carpeta guardado a mano, que la rotación no toca."""
+
+    id: str
+    carpeta: str
+    guarda_dias: int
+    minimo: int
+    copias: tuple[CopiaGuardada, ...]
+    total_bytes: int
+    sueltas: int
+
+
+@dataclass(frozen=True)
+class Ajuste:
+    """Lo que se puede cambiar de una copia. `otro_dueno` es el archivo de systemd que hoy manda en su lugar."""
+
+    orden: str
+    hora: str
+    hora_compartida: bool
+    guarda: int
+    que_guarda: str
+    rota: bool
+    programa: bool
+    otro_dueno: str
+
+
+@dataclass(frozen=True)
 class Repo:
     """Un repo de la lista del autor. Sin remoto, su única copia es el bundle del SSD."""
 
@@ -144,6 +183,8 @@ class Estado:
     repos_con_bundle: int = 0
     bundles_por_repo: int = 0
     lista_repos_presente: bool = False
+    programas: tuple[Programa, ...] = field(default_factory=tuple)
+    ajustes: tuple[Ajuste, ...] = field(default_factory=tuple)
     copia_fuera: bool = False
     nube_apagada: bool = False
     motivo_fuera: str = ""
@@ -176,6 +217,13 @@ class Estado:
         if not self.papelera:
             return None
         return min(max(c.rota_en_dias, 0) for c in self.papelera)
+
+    @property
+    def ids_programas(self) -> tuple[str, ...]:
+        return tuple(p.id for p in self.programas)
+
+    def ajuste(self, orden: str) -> Ajuste | None:
+        return next((a for a in self.ajustes if a.orden == orden), None)
 
     @property
     def repos_desprotegidos(self) -> tuple[Repo, ...]:
@@ -222,6 +270,9 @@ def leer_estado(programa: Path | None = None, progress_cb=None, cancel_cb=None, 
         repos=tuple(Repo(**r) for r in repos["lista"]),
         repos_sin_remoto=repos["sin_remoto"], repos_con_bundle=repos["con_bundle"],
         bundles_por_repo=repos["bundles_por_repo"], lista_repos_presente=repos["lista_presente"],
+        programas=tuple(Programa(**{**p, "copias": tuple(CopiaGuardada(**c) for c in p["copias"])})
+                        for p in d["programas"]),
+        ajustes=tuple(Ajuste(**a) for a in d["ajustes"]),
         copia_fuera=fuera["hay"], nube_apagada=fuera["apagada"], motivo_fuera=fuera["motivo"],
     )
 
@@ -238,6 +289,26 @@ def orden_copia(orden: str, aplicar: bool = False, forzar: bool = False) -> list
     if forzar:
         argumentos.append("--forzar")
     return [*argumentos, orden]
+
+
+def orden_programa(accion: str, programa: str, conocidos: tuple[str, ...], aplicar: bool = False) -> list[str]:
+    """Correr («programa») o comprobar la copia de un programa externo. Solo los que declaró el guion."""
+    if accion not in ("programa", "comprobar") or programa not in conocidos:
+        raise MotorError(f"«{programa}» no es un programa con copia declarada")
+    return [*([] if aplicar or accion == "comprobar" else ["--dry-run"]), accion, programa]
+
+
+def orden_ajustar(orden: str, hora: str = "", guardar: int = 0, encendida: bool | None = None,
+                  aplicar: bool = False) -> list[str]:
+    """`ajustar`: solo viaja lo que cambia, y sin `aplicar` el guion dice qué haría. Qué valores valen lo decide él."""
+    argumentos = ["ajustar", orden]
+    if hora:
+        argumentos += ["--hora", hora]
+    if guardar:
+        argumentos += ["--guardar", str(guardar)]
+    if encendida is not None:
+        argumentos.append("--encender" if encendida else "--apagar")
+    return [*argumentos, *(["--aplicar"] if aplicar else [])]
 
 
 def orden_verificar() -> list[str]:

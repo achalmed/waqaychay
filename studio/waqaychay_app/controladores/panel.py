@@ -27,7 +27,9 @@ ROLES_PAPELERA = ("fecha", "tamano", "bytes", "edadDias", "edad", "fraccion", "r
 ROLES_REPO = ("id", "ruta", "remoto", "estado", "bundles", "ultimoBundle", "desprotegido", "copia", "nivel",
               "detalle", "accesible")
 
-VISTAS = ("copias", "papelera", "repos")
+ROLES_GUARDADA = ("programa", "grupo", "nombre", "fecha", "tamano", "edad", "salida", "rotaYa", "accesible")
+
+VISTAS = ("copias", "programas", "papelera", "repos")
 #: La copia de la que depende cada vista que no es la lista de copias: la papelera la rota `espejo` y los bundles
 #: los hace `git`. Así «simular» y «correr» siempre dicen sobre qué actúan, en la vista que sea.
 ORDEN_DE_VISTA = {"papelera": "espejo", "repos": "git"}
@@ -161,6 +163,7 @@ class Panel(QObject):
         self._copias = ModeloLista(ROLES_COPIA)
         self._papelera = ModeloLista(ROLES_PAPELERA)
         self._repos = ModeloLista(ROLES_REPO)
+        self._guardadas = ModeloLista(ROLES_GUARDADA)
 
     # --- los tres modelos que QML pinta ------------------------------------
     @Property(QObject, constant=True)
@@ -174,6 +177,11 @@ class Panel(QObject):
     @Property(QObject, constant=True)
     def repos(self):
         return self._repos
+
+    @Property(QObject, constant=True)
+    def guardadas(self):
+        """Las copias de los programas externos, una fila por copia y agrupadas por programa."""
+        return self._guardadas
 
     # --- estado de la lectura ----------------------------------------------
     @Property(bool, notify=cambiado)
@@ -260,6 +268,14 @@ class Panel(QObject):
     @Property(int, notify=cambiado)
     def nPapelera(self):
         return len(self._estado.papelera) if self._estado else 0
+
+    @Property(int, notify=cambiado)
+    def nGuardadas(self):
+        return self._guardadas.filas if self._estado else 0
+
+    @Property(int, notify=cambiado)
+    def nGuardadasSeVan(self):
+        return sum(1 for p in self._estado.programas for c in p.copias if c.rota_ya) if self._estado else 0
 
     @Property(int, notify=cambiado)
     def nRepos(self):
@@ -351,7 +367,25 @@ class Panel(QObject):
     def orden(self):
         """La copia sobre la que actúan simular y correr: la elegida en la lista o, en las otras vistas, la que
         hace el trabajo de esa vista (la papelera la rota `espejo`; los bundles los hace `git`)."""
+        if self._vista == "programas" and self._estado and self._estado.programas:
+            ids = self._estado.ids_programas
+            return self._orden if self._orden in ids else ids[0]
         return ORDEN_DE_VISTA.get(self._vista, self._orden)
+
+    @Property(bool, notify=cambiado)
+    def esPrograma(self):
+        return bool(self._estado and self.orden in self._estado.ids_programas)
+
+    @Property("QVariantMap", notify=cambiado)
+    def ajuste(self):
+        """Lo que se puede cambiar de la copia sobre la que se actúa; vacío si no se ajusta (las de la nube)."""
+        a = self._estado.ajuste(self.orden) if self._estado else None
+        if a is None:
+            return {}
+        c = self._copia(a.orden)
+        return dict(orden=a.orden, hora=a.hora, compartida=a.hora_compartida, guarda=a.guarda, que=a.que_guarda,
+                    rota=a.rota, programa=a.programa, ajeno=a.otro_dueno, encendida=not (c and c.apagada),
+                    guardaTexto=f"{a.guarda} {a.que_guarda}" if a.rota else "la rota su guion")
 
     @Property(str, notify=cambiado)
     def ordenElegida(self):
@@ -407,7 +441,10 @@ class Panel(QObject):
         """
         try:
             orden = self.orden
-            argumentos = motor.orden_copia(orden, aplicar, forzar=True)
+            if self.esPrograma:
+                argumentos = motor.orden_programa("programa", orden, self._estado.ids_programas, aplicar)
+            else:
+                argumentos = motor.orden_copia(orden, aplicar, forzar=True)
         except motor.MotorError as e:
             self._error = str(e)
             self.cambiado.emit()
@@ -417,6 +454,32 @@ class Panel(QObject):
         self._tareas.proceso(nombre, ["bash", str(motor.PROGRAMA), *argumentos],
                              operacion="escritura" if aplicar else "lectura",
                              al_terminar=lambda *_: self.actualizar())
+
+    @Slot()
+    def comprobar(self) -> None:
+        """Vuelve a leer la última copia de un programa y coteja sus sumas; no escribe."""
+        if self.esPrograma:
+            argumentos = motor.orden_programa("comprobar", self.orden, self._estado.ids_programas)
+            self.salidaInteresa.emit()
+            self._tareas.proceso(f"Comprobando «{self.orden}»", ["bash", str(motor.PROGRAMA), *argumentos],
+                                 operacion="lectura")
+
+    @Slot(str, int, bool, bool)
+    def ajustar(self, hora: str, guardar: int, encendida: bool, aplicar: bool) -> None:
+        """Pide el ajuste al guion, solo con lo que cambió. Sin `aplicar`, el guion dice qué cambiaría y qué borraría."""
+        a = self.ajuste
+        if not a:
+            return
+        argumentos = motor.orden_ajustar(
+            a["orden"], hora if hora != a["hora"] else "", guardar if a["rota"] and guardar != a["guarda"] else 0,
+            encendida if a["programa"] and encendida != a["encendida"] else None, aplicar)
+        if len(argumentos) <= (3 if aplicar else 2):
+            return                                   # nada cambió
+        self.salidaInteresa.emit()
+        self._tareas.proceso(f"Ajustando «{a['orden']}»" if aplicar else f"Viendo el ajuste de «{a['orden']}»",
+                             ["bash", str(motor.PROGRAMA), *argumentos],
+                             operacion="escritura" if aplicar else "lectura",
+                             al_terminar=lambda *_: self.actualizar() if aplicar else None)
 
     @Slot()
     def verificar(self) -> None:
@@ -458,7 +521,7 @@ class Panel(QObject):
         nombra. No es un segundo veredicto: los niveles son los del contrato, que salen de las mismas funciones que
         `verificar`."""
         if codigo == 0:
-            return "Verificado: las seis unidades en pie y ningún sello vencido"
+            return "Verificado: todas las unidades en pie y ningún sello vencido"
         if codigo == 2:
             return "Verificado: hay respaldos que no están corriendo"
         e = self._estado
@@ -572,6 +635,19 @@ class Panel(QObject):
                 nivel="neutro" if c.rota_ya else "inactivo",
                 accesible=f"{c.fecha}: {format_size(c.bytes)}, {edad}, rota {rota}"))
         self._papelera.poner(filas)
+        filas = []
+        for p in e.programas:
+            grupo = f"{p.id} · {len(p.copias)} {'copia' if len(p.copias) == 1 else 'copias'}, {format_size(p.total_bytes)}"
+            if p.sueltas:
+                grupo += f" · {p.sueltas} a mano"
+            for c in reversed(p.copias):                  # la más reciente arriba: es la que se busca
+                edad = "de hoy" if c.edad_dias == 0 else "de ayer" if c.edad_dias == 1 else f"hace {c.edad_dias} días"
+                salida = "se va en la próxima" if c.rota_ya else ""
+                filas.append(dict(programa=p.id, grupo=grupo, nombre=c.nombre, fecha=fecha_corta(c.fecha),
+                                  tamano=format_size(c.bytes), edad=edad, salida=salida, rotaYa=c.rota_ya,
+                                  accesible=f"{p.id}, {fecha_corta(c.fecha)}: {format_size(c.bytes)}, {edad}"
+                                            + (f", {salida} corrida" if salida else "")))
+        self._guardadas.poner(filas)
         # primero los que no tienen remoto: son los que piden mirada, y los demás solo acompañan
         filas = []
         for r in sorted(e.repos, key=lambda r: (r.remoto, not r.desprotegido, r.id)):

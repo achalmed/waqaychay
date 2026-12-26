@@ -100,6 +100,8 @@ PanelDetalles {
                 Dato { text: (raiz.d.proxima ?? "—") + (raiz.d.proximaEn ? " · " + raiz.d.proximaEn : "") }
                 Rotulo { text: "Calendario" }
                 Dato { text: raiz.d.calendario ?? "—" }
+                Rotulo { text: "Guarda"; visible: raiz.panel.ajuste.orden !== undefined }
+                Dato { objectName: "guardaDetalle"; visible: raiz.panel.ajuste.orden !== undefined; text: raiz.panel.ajuste.guardaTexto ?? "" }
                 Rotulo { text: "Timer" }
                 Dato { objectName: "timerDetalle"; text: raiz.d.timer ?? "—" }
                 Rotulo { text: "Último disparo" }
@@ -121,6 +123,8 @@ PanelDetalles {
                 spacing: Diseno.separacion
                 BotonAccion { objectName: "botonSimular"; accion: studio.acciones.accion("copia.simular"); plano: false }
                 BotonPrincipal { objectName: "botonCorrer"; accion: studio.acciones.accion("copia.correr") }
+                BotonAccion { visible: raiz.panel.esPrograma; accion: studio.acciones.accion("copia.comprobar"); plano: false }
+                BotonAccion { objectName: "botonAjustar"; accion: studio.acciones.accion("copia.ajustar"); plano: false }
                 BotonAccion {
                     visible: raiz.enPapelera
                     accion: studio.acciones.accion("papelera.abrir")

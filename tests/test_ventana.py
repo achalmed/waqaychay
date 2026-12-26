@@ -179,6 +179,47 @@ informe["propias"] = propias
 ''')
         self.assertGreaterEqual(len(i["propias"]), 6)
 
+    # --- los programas externos y el ajuste -----------------------------------------------------------------------
+    def test_un_programa_se_corre_se_comprueba_y_se_nombra(self):
+        i = self.recorrer('''
+acciones.ejecutar("vista.programas"); pasar()
+informe["orden"] = panel.orden                       # sin elegir ninguno, el primero
+panel.elegirOrden("foro"); pasar()
+informe["foro"] = [panel.orden, acciones.accion("copia.correr").habilitada]
+panel.elegirOrden("tienda"); pasar()
+informe["filas"] = [panel.guardadas.fila(n) for n in range(panel.guardadas.filas)]
+acciones.ejecutar("copia.simular"); quieta()
+acciones.ejecutar("copia.comprobar"); quieta(); pasar()
+informe["llamadas"] = llamadas()
+''')
+        self.assertEqual(i["orden"], "tienda")
+        self.assertEqual(i["foro"], ["foro", False])                  # apagado: se mira, no se corre
+        self.assertEqual(sum(f["rotaYa"] for f in i["filas"]), 2)
+        self.assertEqual(i["filas"][0]["edad"], "de hoy")             # la más reciente arriba
+        self.assertIn("--dry-run programa tienda", i["llamadas"])
+        self.assertIn("comprobar tienda", i["llamadas"])
+
+    def test_ajustar_solo_manda_lo_que_cambia_y_simula_antes(self):
+        i = self.recorrer('''
+from PySide6.QtCore import QMetaObject, Qt
+panel.elegirOrden("tienda"); acciones.ejecutar("copia.ajustar"); pasar(300)
+d = hijo("dialogoAjustar")
+informe["abierto"] = [d.property("visible"), d.property("hora"), d.property("cambia")]
+hijo("ajusteHoras").setProperty("value", 22); hijo("ajusteGuarda").setProperty("value", 9); pasar()
+informe["cambia"] = d.property("cambia")
+panel.ajustar(d.property("hora"), 9, True, False); quieta()
+panel.ajustar(d.property("hora"), 9, False, True); quieta()
+panel.ajustar("03:00", 6, True, True); quieta(); pasar()      # nada cambió: no se llama
+panel.elegirOrden("nube"); pasar()
+informe["nube"] = acciones.accion("copia.ajustar").habilitada
+informe["llamadas"] = [x for x in llamadas() if x.startswith("ajustar")]
+''')
+        self.assertEqual(i["abierto"], [True, "03:00", False])
+        self.assertTrue(i["cambia"])
+        self.assertEqual(i["llamadas"], ["ajustar tienda --hora 22:00 --guardar 9",
+                                         "ajustar tienda --hora 22:00 --guardar 9 --apagar --aplicar"])
+        self.assertFalse(i["nube"])
+
     # --- la reorganización: una copia y su timer son una fila; las cifras, arriba ---------------------------------
     def test_copias_y_tareas_son_una_sola_lista(self):
         """Antes había que cruzar dos vistas para saber si una copia con el sello al día iba a volver a correr."""
@@ -190,8 +231,8 @@ informe["vistas"] = [o["clave"] for o in (ops.toVariant() if hasattr(ops, "toVar
 informe["detalle"] = panel.detalle
 ''')
         filas = {f["orden"]: f for f in i["filas"]}
-        self.assertEqual(list(filas), ["espejo", "manifiesto", "git", "sqlite", "nube", "nube-check"])
-        self.assertEqual(i["vistas"], ["copias", "papelera", "repos"])
+        self.assertEqual(list(filas), ["espejo", "manifiesto", "git", "sqlite", "nube", "nube-check", "tienda", "foro"])
+        self.assertEqual(i["vistas"], ["copias", "programas", "papelera", "repos"])
         self.assertEqual(filas["espejo"]["estado"], "al día")
         self.assertEqual(filas["espejo"]["timer"], "en marcha")
         self.assertEqual(filas["espejo"]["calendario"], "cada día a las 05:00")
@@ -233,7 +274,7 @@ informe["correr"] = acciones.accion("copia.correr").habilitada
         cifras = {c["clave"]: c for c in i["cifras"]}
         self.assertEqual(list(cifras), ["copias", "proxima", "papelera", "repos", "fuera"])
         self.assertTrue(i["tira"])
-        self.assertEqual(cifras["copias"]["valor"], "3 de 4")
+        self.assertEqual(cifras["copias"]["valor"], "4 de 5")
         self.assertEqual(cifras["copias"]["detalle"], "manifiesto hace 35 d")
         self.assertEqual(cifras["repos"]["valor"], "3 de 6")
         self.assertEqual(cifras["repos"]["nivel"], "negativo")
@@ -365,7 +406,7 @@ tecla(Qt.Key_Return); quieta(); pasar()
 informe["llamadas"] = llamadas()
 ''')
         self.assertTrue(i["foco"])
-        self.assertEqual(i["pasos"], ["manifiesto", "nube-check", "nube-check", "espejo", "espejo", "manifiesto"])
+        self.assertEqual(i["pasos"], ["manifiesto", "foro", "foro", "espejo", "espejo", "manifiesto"])
         self.assertEqual(i["marcada"], 1)
         self.assertEqual(i["detalle"], "manifiesto")                  # el detalle sigue a la fila elegida
         self.assertIn("--dry-run --forzar manifiesto", i["llamadas"])
@@ -409,7 +450,7 @@ informe["ventana"] = [raiz.property("width"), raiz.property("height")]
         self.assertEqual(i["ventana"], [1024, 640])
         ancho, alto, contenido = i["lista"]
         self.assertGreater(ancho, 400)
-        self.assertGreaterEqual(alto, contenido, f"a 1024×640 las seis copias no caben: {alto} de {contenido}")
+        self.assertGreaterEqual(alto, contenido, f"a 1024×640 las ocho copias no caben: {alto} de {contenido}")
         self.assertEqual(i["columnas"], 5, "las cinco cifras no caben en un renglón a 1024 px con el detalle abierto")
         self.assertTrue(i["detalles"])
 

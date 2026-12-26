@@ -1,0 +1,17 @@
+# programa.service.in — plantilla de la copia de un programa externo (programas.tsv de WAQAYCHAY_DATOS); la renderiza
+# «respaldar.sh instalar» o «ajustar». La unidad instalada no se edita: se ajusta con «respaldar.sh ajustar @ID@».
+[Unit]
+Description=Waqaychay: copia de @ID@ con su propio guion, comprobada y sellada
+Documentation=file://@WAQAYCHAY@/README.md
+# Sin ConditionPathIsMountPoint a propósito: el guion del programa puede esperar al disco y falla a la vista si no está.
+
+[Service]
+Type=oneshot
+Environment="PATH=/usr/local/bin:/usr/bin:/bin"
+Environment="ARCHDISK_DIR=/run/media/%u/ARCHDISK"
+Environment="RESPALDOS_DIR=/run/media/%u/ARCHDISK/respaldos"
+WorkingDirectory=%h/Documents
+ExecStart=@WAQAYCHAY@/bin/respaldar.sh programa @ID@
+# La rotación va aparte: systemd solo la corre si la copia salió bien, y un reemplazo del programa puede sustituirla.
+ExecStartPost=@WAQAYCHAY@/bin/respaldar.sh rotar @ID@
+Nice=10

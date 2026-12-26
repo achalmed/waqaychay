@@ -39,8 +39,8 @@ class Contrato(unittest.TestCase):
             tmp = carpeta_de_prueba("muestra-")
             self.addCleanup(lambda t=tmp: shutil.rmtree(t, ignore_errors=True))
             e = motor.leer_estado(muestra.motor_de_pega(tmp, caso=caso, ahora=muestra.AHORA_DE_PRUEBA))
-            self.assertEqual(len(e.copias), 6, caso)
-            self.assertEqual([u.orden for u in e.unidades], list(motor.ORDENES), caso)
+            self.assertEqual(len(e.copias), 8, caso)
+            self.assertEqual([u.orden for u in e.unidades], [*motor.ORDENES, *e.ids_programas], caso)
 
     def test_las_claves_son_las_que_imprime_el_guion(self):
         """Cada clave de una copia y de una unidad de la muestra está en el `printf` de `respaldar.sh`."""
@@ -49,6 +49,8 @@ class Contrato(unittest.TestCase):
         for grupo in ("copias", "unidades"):
             for clave in d[grupo][0]:
                 self.assertIn(f'"{clave}":%s', guion, f"{grupo}: «{clave}» no sale del guion")
+        for clave in {**d["programas"][0], **d["programas"][0]["copias"][0], **d["ajustes"][0]}:
+            self.assertIn(f'"{clave}":', guion, f"«{clave}» no sale del guion")
         self.assertEqual(d["version"], int(re.search(r"^DATOS_VERSION=(\d+)", guion, re.M).group(1)))
 
     def test_la_muestra_no_nombra_nada_del_autor(self):

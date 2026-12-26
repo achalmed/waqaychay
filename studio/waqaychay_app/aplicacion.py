@@ -27,7 +27,7 @@ from waqaychay_app.rutas import QML_DIR, RECURSOS_DIR
 
 APP_ID = "waqaychay"
 NOMBRE = "Waqaychay"
-APP_VERSION = "1.0.0"
+APP_VERSION = "1.1.0"
 ORG_NAME = "EdisonAchalma"
 APP_NAME = "Waqaychay"
 DESCRIPCION = ("Qué copia está al día y si va a volver a correr, qué guarda la papelera del espejo y qué repos "
@@ -58,7 +58,8 @@ TERMINAL = ("Lo mismo sin la ventana, desde la terminal:",
             "  bin/respaldar.sh verificar          # qué corre y qué no; sale 2 si algo dejó de correr",
             "  bin/respaldar.sh datos              # lo que lee esta ventana, en JSON",
             "  bin/respaldar.sh --dry-run espejo   # qué copiaría y qué rotaría, sin escribir",
-            "  bin/respaldar.sh espejo             # la copia de verdad")
+            "  bin/respaldar.sh espejo             # la copia de verdad",
+            "  bin/respaldar.sh ajustar espejo --hora 05:00 --guardar 30   # simula; con --aplicar lo cambia")
 
 
 def construir(app: Aplicacion) -> dict:
@@ -79,7 +80,7 @@ def construir(app: Aplicacion) -> dict:
 
     acciones.registrar("estado.actualizar", "&Mirar los respaldos", "view-refresh", "F5", "Respaldos",
                        al_disparar=lambda *_: panel.actualizar(),
-                       descripcion="Relee los sellos, el estado de los seis timers, la papelera y los repos")
+                       descripcion="Relee los sellos, el estado de los timers, las copias guardadas y los repos")
     acciones.registrar("estado.verificar", "&Verificar", "dialog-ok-apply", "Ctrl+Shift+R", "Respaldos",
                        al_disparar=lambda *_: panel.verificar(),
                        descripcion="Corre «respaldar.sh verificar»: no escribe, y dice si algún respaldo dejó de correr")
@@ -89,8 +90,15 @@ def construir(app: Aplicacion) -> dict:
     acciones.registrar("copia.correr", "&Correr…", "document-save", "Ctrl+Return", "Respaldos",
                        al_disparar=lambda *_: interfaz.pedir.emit("confirmar_copia", {}),
                        descripcion="Corre la copia de verdad; pregunta antes", operacion="escritura")
+    acciones.registrar("copia.comprobar", "C&omprobar", "document-preview", "", "Respaldos",
+                       al_disparar=lambda *_: panel.comprobar(),
+                       descripcion="Vuelve a leer la última copia de ese programa y coteja sus sumas; no escribe")
+    acciones.registrar("copia.ajustar", "&Ajustar…", "configure", "Ctrl+Shift+A", "Respaldos",
+                       al_disparar=lambda *_: interfaz.pedir.emit("ajustar", {}),
+                       descripcion="La hora, cuánto se guarda y si corre sola; dice qué cambiaría antes de aplicarlo")
     for i, (vista, texto, icono, que) in enumerate((
             ("copias", "&Copias", "drive-harddisk", "Cada copia con su sello, su edad y su próxima corrida"),
+            ("programas", "P&rogramas", "view-list-details", "Las copias guardadas de cada programa y cuál se borra"),
             ("papelera", "&Papelera", "user-trash", "Qué apartó el espejo cada día y cuándo se borra"),
             ("repos", "&Repos", "folder-git", "Qué repos no tienen remoto y si su bundle existe")), start=1):
         acciones.registrar(f"vista.{vista}", texto, icono, f"Ctrl+{i}", "Ver", marcable=True, descripcion=que,
@@ -110,13 +118,14 @@ def construir(app: Aplicacion) -> dict:
 
     acciones.definir_menus([
         ("&Archivo", ["papelera.abrir", "|", "app.salir"]),
-        ("&Respaldos", ["estado.actualizar", "estado.verificar", "|", "copia.simular", "copia.correr"]),
-        ("&Ver", ["vista.copias", "vista.papelera", "vista.repos", "|", "ventana.detalles", "ventana.inferior",
+        ("&Respaldos", ["estado.actualizar", "estado.verificar", "|", "copia.simular", "copia.correr", "copia.comprobar",
+                         "|", "copia.ajustar"]),
+        ("&Ver", ["vista.copias", "vista.programas", "vista.papelera", "vista.repos", "|", "ventana.detalles", "ventana.inferior",
                   "|", "ventana.pantalla_completa"]),
         ("&Herramientas", ["ventana.paleta", "estado.terminal"]),
         ("A&yuda", ["app.acerca"]),
     ])
-    acciones.definir_barra(["estado.actualizar", "estado.verificar", "|", "copia.simular", "copia.correr"])
+    acciones.definir_barra(["estado.actualizar", "estado.verificar", "|", "copia.simular", "copia.correr", "|", "copia.ajustar"])
 
     def estado() -> None:
         libre = not tareas.activa
@@ -126,11 +135,13 @@ def construir(app: Aplicacion) -> dict:
         # lo dice en vez de dejar un botón que fallaría por falta de la cuenta de restic.
         acciones.habilitar("copia.simular", libre and panel.hayDatos and panel.ordenSePuedeCorrer)
         acciones.habilitar("copia.correr", libre and panel.hayDatos and panel.ordenSePuedeCorrer)
+        acciones.habilitar("copia.comprobar", libre and panel.esPrograma and panel.montada)
+        acciones.habilitar("copia.ajustar", libre and bool(panel.ajuste))
         acciones.habilitar("papelera.abrir", panel.hayDatos and panel.montada)
         # el nombre de la copia va en la orden: en el menú, la barra y la paleta se lee sobre qué actúa
         acciones.accion("copia.simular").texto = f"&Simular «{panel.orden}»"
         acciones.accion("copia.correr").texto = f"&Correr «{panel.orden}»…"
-        for vista in ("copias", "papelera", "repos"):
+        for vista in ("copias", "programas", "papelera", "repos"):
             acciones.marcar(f"vista.{vista}", panel.vista == vista)
     tareas.cambiada.connect(estado)
     panel.cambiado.connect(estado)

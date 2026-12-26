@@ -1,6 +1,6 @@
 // Main.qml — Waqaychay Studio sobre GuiComun.VentanaStudio: una bitácora de copias. Arriba, las cinco cifras que
 // contestan de un golpe (copias al día, próxima corrida, papelera, repos sin remoto, copia fuera de casa); debajo,
-// tres vistas: las copias —cada una con su sello, su edad frente al umbral y su próxima corrida, porque una copia y
+// cuatro vistas: las copias —cada una con su sello, su edad frente al umbral y su próxima corrida, porque una copia y
 // su timer son la misma cosa—, la papelera del espejo y los repos. A la derecha, el detalle de la copia sobre la que
 // actúan «Simular» y «Correr», que por eso nunca dependen de una selección que no se ve.
 // Ningún aviso en franja: lo que pide atención va en su fila y en su cifra y, si cambia con la ventana detrás, a
@@ -19,7 +19,7 @@ VentanaStudio {
     id: ventana
 
     readonly property var panel: studio.panel
-    readonly property var vistas: ["copias", "papelera", "repos"]
+    readonly property var vistas: ["copias", "programas", "papelera", "repos"]
     property string vista: "copias"
     readonly property int indiceVista: Math.max(0, vistas.indexOf(ventana.vista))
 
@@ -82,9 +82,13 @@ VentanaStudio {
                     titulo: "Correr la copia «" + ventana.panel.orden + "»",
                     consecuencias: "Escribe en el disco de respaldos y sella la copia."
                                  + (ventana.panel.orden === "espejo"
-                                    ? " Borra de la papelera las carpetas de más de " + ventana.panel.papeleraDias + " días." : ""),
+                                    ? " Borra de la papelera las carpetas de más de " + ventana.panel.papeleraDias + " días." : "")
+                                 + (ventana.panel.esPrograma ? " Las copias viejas se borran solo en la corrida diaria." : ""),
                     operacionTexto: "escritura", textoAceptar: "Correr la copia", icono: "document-save"
                 }, () => ventana.panel.correr(true))
+                break
+            case "ajustar":
+                dialogoAjustar.abrir()
                 break
             case "abrir_papelera":
                 studio.escritorio.abrirCarpeta(ventana.panel.sede + "/papelera")
@@ -140,10 +144,13 @@ VentanaStudio {
                     { clave: "copias", texto: "Copias", icono: "drive-harddisk", atajo: "Ctrl+1",
                       descripcion: "Cada copia con su sello, su edad y su próxima corrida"
                                    + (ventana.panel.nCopiasConProblema > 0 ? " (" + ventana.panel.nCopiasConProblema + " con aviso)" : "") },
-                    { clave: "papelera", texto: "Papelera", icono: "user-trash", atajo: "Ctrl+2",
+                    { clave: "programas", texto: "Programas", icono: "view-list-details", atajo: "Ctrl+2",
+                      descripcion: "Las copias guardadas de cada programa y cuál se borra"
+                                   + (ventana.panel.nGuardadasSeVan > 0 ? " (" + ventana.panel.nGuardadasSeVan + " se van en la próxima corrida)" : "") },
+                    { clave: "papelera", texto: "Papelera", icono: "user-trash", atajo: "Ctrl+3",
                       descripcion: "Qué apartó el espejo cada día y cuándo se borra"
                                    + (ventana.panel.nPapeleraRotaYa > 0 ? " (" + ventana.panel.nPapeleraRotaYa + " se van en la próxima corrida)" : "") },
-                    { clave: "repos", texto: "Repos", icono: "folder-git", atajo: "Ctrl+3",
+                    { clave: "repos", texto: "Repos", icono: "folder-git", atajo: "Ctrl+4",
                       descripcion: "Qué repos no tienen remoto y si su bundle existe"
                                    + (ventana.panel.nReposDesprotegidos > 0 ? " (" + ventana.panel.nReposDesprotegidos + " sin copia)" : "") }
                 ]
@@ -170,6 +177,7 @@ VentanaStudio {
                     activa: ventana.vista === "copias"
                     onElegida: if (ventana.estrecha) ventana.mostrarDetalles = true
                 }
+                VistaProgramas { panel: ventana.panel; onElegida: if (ventana.estrecha) ventana.mostrarDetalles = true }
                 VistaPapelera { panel: ventana.panel }
                 VistaRepos { panel: ventana.panel }
             }
@@ -197,6 +205,8 @@ VentanaStudio {
         panel: ventana.panel
         enPapelera: ventana.vista === "papelera"
     }
+
+    DialogoAjustar { id: dialogoAjustar; panel: ventana.panel }
 
     inferior: PanelInferior {
         consola: studio.consola

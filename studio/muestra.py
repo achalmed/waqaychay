@@ -36,15 +36,21 @@ _COPIAS = (
     ("sqlite", "integridad-sqlite", 192, 384, "*-*-* 06:00:00"),
     ("nube", "respaldo-nube", 192, 384, "Sun *-*-* 06:00:00"),
     ("nube-check", "respaldo-nube-check", 840, 1680, "*-*-03 06:00:00"),
+    ("tienda", "respaldo-tienda", 30, 72, "*-*-* 03:00:00"),
+    ("foro", "respaldo-foro", 30, 72, "*-*-* 02:00:00"),
 )
+# las copias de programas externos (programas.tsv): una en marcha y otra apagada
+_PROGRAMAS = ("tienda", "foro")
+_APAGADAS = ("nube", "nube-check", "foro")
+_HORAS = {"espejo": 5, "tienda": 3, "foro": 2}
 
 # edad del sello en horas, por caso; None = nunca corrió
 _EDADES = {
-    "normal": {"espejo": 2, "manifiesto": 860, "git": 29, "sqlite": 53},
-    "al_dia": {"espejo": 2, "manifiesto": 125, "git": 29, "sqlite": 53},
-    "sin_disco": {"espejo": 30, "manifiesto": 300, "git": 150, "sqlite": 150},
+    "normal": {"espejo": 2, "manifiesto": 860, "git": 29, "sqlite": 53, "tienda": 4},
+    "al_dia": {"espejo": 2, "manifiesto": 125, "git": 29, "sqlite": 53, "tienda": 4},
+    "sin_disco": {"espejo": 30, "manifiesto": 300, "git": 150, "sqlite": 150, "tienda": 28},
     "vacia": {},
-    "rota": {"espejo": 97, "manifiesto": 125, "git": 29, "sqlite": 53},
+    "rota": {"espejo": 97, "manifiesto": 125, "git": 29, "sqlite": 53, "tienda": 4},
 }
 
 
@@ -60,13 +66,14 @@ def _proxima(ahora: datetime, hora: int) -> datetime:
 
 
 def _copia(caso: str, ahora: datetime, orden: str, unidad: str, aviso: int, vencido: int) -> dict:
-    apagada = orden.startswith("nube")
+    apagada = orden in _APAGADAS
     edad = _EDADES[caso].get(orden)
     c = dict(orden=orden, unidad=unidad, ultimo=None, edad_horas=None, aviso_horas=aviso, vencido_horas=vencido,
              nivel="negativo", nunca=True, apagada=apagada, saltadas=0, motivo_salto="", porque="")
     if apagada:
         c.update(nivel="inactivo",
-                 porque="NUNCA ha corrido: no hay ninguna copia fuera de casa (apagada por decisión del autor)")
+                 porque="apagada: no corre sola" if orden in _PROGRAMAS else
+                 "NUNCA ha corrido: no hay ninguna copia fuera de casa (apagada por decisión del autor)")
         return c
     if edad is None:
         c["porque"] = "nunca ha corrido y no hay sello"
@@ -90,7 +97,7 @@ def _copia(caso: str, ahora: datetime, orden: str, unidad: str, aviso: int, venc
 
 
 def _unidad(caso: str, ahora: datetime, orden: str, nombre: str, calendario: str) -> dict:
-    apagada = orden.startswith("nube")
+    apagada = orden in _APAGADAS
     u = dict(nombre=nombre, orden=orden, instalada=True, ejecutable="/opt/muestra/bin/respaldar.sh",
              calendario=calendario, habilitada="enabled", activa="active", ultima=None, proxima=None,
              apagada=apagada, nivel="positivo", motivo="")
@@ -103,7 +110,7 @@ def _unidad(caso: str, ahora: datetime, orden: str, nombre: str, calendario: str
                     nivel="neutro", motivo="no hay unidad instalada")
     if caso == "rota" and orden == "espejo":
         return dict(u, habilitada="disabled", activa="inactive", nivel="negativo", motivo="disabled/inactive")
-    hora = 5 if orden == "espejo" else 6
+    hora = _HORAS.get(orden, 6)
     proxima = _proxima(ahora, hora)
     u.update(ultima=_iso(proxima - timedelta(days=1, seconds=7)), proxima=_iso(proxima))
     return u
@@ -144,13 +151,43 @@ def _repos(caso: str, ahora: datetime) -> dict:
                 con_bundle=sum(1 for r in sin_remoto if r["bundles"]), bundles_por_repo=2, lista_presente=True)
 
 
+def _programas(caso: str, ahora: datetime) -> list[dict]:
+    local = ahora.astimezone()
+    hay = caso not in ("vacia", "sin_disco")
+
+    def copias(nombre: str, edades: tuple, hora: int, base: int, dias: int) -> list[dict]:
+        filas = []
+        for n, e in enumerate(edades if hay else ()):
+            t = (local - timedelta(days=e)).replace(hour=hora, minute=2, second=0, microsecond=0)
+            filas.append(dict(nombre=nombre.replace("@", t.strftime("%Y-%m-%d_%H%M")), fecha=t.isoformat(),
+                              bytes=base + n * 3_700_000, edad_dias=e,
+                              rota_ya=bool(dias) and e > dias and n < len(edades) - 3))
+        return filas
+    tienda, foro = copias("@", (8, 7, 6, 5, 4, 3, 2, 1, 0), 3, 148_000_000, 6), copias("foro_@.tar.gz", (52, 51, 45), 2, 18_000_000, 0)
+    return [dict(id="tienda", carpeta="servicios/tienda", guarda_dias=6, minimo=3, copias=tienda,
+                 total_bytes=sum(c["bytes"] for c in tienda), sueltas=1 if hay else 0),
+            dict(id="foro", carpeta="servicios/foro", guarda_dias=0, minimo=3, copias=foro,
+                 total_bytes=sum(c["bytes"] for c in foro), sueltas=0)]
+
+
+def _ajustes() -> list[dict]:
+    propias = (("espejo", "05:00", 30, "días de papelera"), ("manifiesto", "06:00", 12, "manifiestos mensuales"),
+               ("git", "06:00", 2, "bundles por repo"), ("sqlite", "06:00", 8, "volcados"))
+    return [dict(orden=o, hora=h, hora_compartida=o != "espejo", guarda=g, que_guarda=q, rota=True, programa=False,
+                 otro_dueno="") for o, h, g, q in propias] + [
+        dict(orden="tienda", hora="03:00", hora_compartida=False, guarda=6, que_guarda="días", rota=True, programa=True,
+             otro_dueno=""),
+        dict(orden="foro", hora="02:00", hora_compartida=False, guarda=0, que_guarda="días", rota=False, programa=True,
+             otro_dueno="")]
+
+
 def datos_de_muestra(caso: str = "normal", ahora: datetime | None = None) -> dict:
     """El JSON de `respaldar.sh datos`, inventado. `ahora` fija el instante (las pruebas lo fijan; la ventana no)."""
     if caso not in CASOS:
         raise ValueError(f"«{caso}» no es un caso de la muestra: {', '.join(CASOS)}")
     ahora = ahora or datetime.now(timezone.utc)
     return {
-        "version": 1,
+        "version": 2,
         "generado": _iso(ahora),
         "sede": {"montada": caso != "sin_disco", "archdisk": _SEDE, "respaldos": f"{_SEDE}/respaldos",
                  "papelera_dias": 30, "datos": "/opt/muestra/datos"},
@@ -158,6 +195,8 @@ def datos_de_muestra(caso: str = "normal", ahora: datetime | None = None) -> dic
         "unidades": [_unidad(caso, ahora, o, u, cal) for o, u, _, _, cal in _COPIAS],
         "papelera": _papelera(caso, ahora),
         "repos": _repos(caso, ahora),
+        "programas": _programas(caso, ahora),
+        "ajustes": _ajustes(),
         "fuera_de_casa": {"hay": False, "apagada": True,
                           "motivo": "la copia 3a está apagada por decisión del autor (2026-12-07)"},
     }
@@ -171,7 +210,7 @@ def codigo_de_verificar(datos: dict) -> int:
     niveles = [u["nivel"] for u in datos["unidades"]] + [c["nivel"] for c in datos["copias"]]
     if "negativo" in niveles:
         return 2
-    if "neutro" in niveles or any(c["nunca"] and c["apagada"] for c in datos["copias"]):
+    if "neutro" in niveles or any(c["nunca"] and c["apagada"] and c["orden"] not in _PROGRAMAS for c in datos["copias"]):
         return 1
     return 0
 
@@ -204,7 +243,7 @@ def motor_de_pega(carpeta: Path, cuerpo: str = "", salida: int = 0, datos: dict 
         "# GENERADO por studio/muestra.py; no editar. Un motor de pega: no copia, no borra y no sella.\n"
         'aqui="$(dirname -- "${BASH_SOURCE[0]}")"\n'
         'printf \'%s\\n\' "$*" >> "$aqui/llamadas.txt"\n'
-        'orden="${@: -1}"\n'
+        'todo=" $* "; orden="$1"; while [[ "$orden" == --* ]]; do shift; orden="$1"; done\n'
         'case "$orden" in\n'
         "  datos)\n"
         f"cat <<'JSON'\n{cuerpo or json.dumps(d, ensure_ascii=False)}\nJSON\n"
@@ -213,7 +252,7 @@ def motor_de_pega(carpeta: Path, cuerpo: str = "", salida: int = 0, datos: dict 
         f"cat <<'TEXTO'\n{_salida_de_verificar(d)}\nTEXTO\n"
         f"    exit {codigo_de_verificar(d)} ;;\n"
         "  *)\n"
-        '    case " $* " in\n'
+        '    case "$todo" in\n'
         '      *" --dry-run "*) echo "[simulación] «$orden»: copiaría 128 archivos (412 MB) y rotaría 2 carpetas de la papelera"\n'
         '                       echo "[simulación] no se escribió, no se borró y no se selló nada" ;;\n'
         '      *) echo "[muestra] «$orden» pedida de verdad: el motor de pega no copia nada" ;;\n'

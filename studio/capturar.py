@@ -78,12 +78,13 @@ def abrir(caso: str = "normal", ancho: int = 1280, alto: int = 800, vista: str =
 def main() -> int:
     parser = argparse.ArgumentParser(description="Captura de la ventana de Waqaychay con datos de muestra")
     parser.add_argument("salida")
-    parser.add_argument("--vista", default="", help="copias · papelera · repos (y «tareas» en la ventana anterior)")
+    parser.add_argument("--vista", default="", help="copias · programas · papelera · repos (y «tareas» en la ventana anterior)")
     parser.add_argument("--caso", default="normal", help="normal · al_dia · sin_disco · vacia · rota")
     parser.add_argument("--esquema", help="archivo .colors de KDE; sin él, el esquema del escritorio")
     parser.add_argument("--elegir", default="", help="la copia que queda elegida (espejo, manifiesto, git…)")
     parser.add_argument("--simular", action="store_true", help="simula la copia elegida antes de capturar")
     parser.add_argument("--verificar", action="store_true", help="corre «verificar» (el de pega) antes de capturar")
+    parser.add_argument("--ajustar", action="store_true", help="abre el diálogo de ajuste de la copia elegida")
     parser.add_argument("--paleta", default=None, help="abre la paleta de órdenes con este texto")
     parser.add_argument("--ancho", type=int, default=1280)
     parser.add_argument("--alto", type=int, default=800)
@@ -119,6 +120,8 @@ def main() -> int:
     if args.verificar:
         panel.verificar()
         esperar(app, lambda: not panel.cargando and not tareas.activa)
+    if args.ajustar:
+        piezas["acciones"].ejecutar("copia.ajustar")
     if args.paleta is not None:
         raiz.property("paleta").abrir(args.paleta)
     Path(args.salida).resolve().parent.mkdir(parents=True, exist_ok=True)

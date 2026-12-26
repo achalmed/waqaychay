@@ -6,6 +6,8 @@ set -euo pipefail
 umask 077
 #
 # Uso: respaldar.sh [--dry-run] <espejo|manifiesto|git|sqlite|nube|nube-check|verificar|datos|instalar|desinstalar>
+#      respaldar.sh [--dry-run] <programa|rotar|comprobar> ID
+#      respaldar.sh ajustar COPIA [--hora HH:MM] [--guardar N] [--encender|--apagar] [--aplicar]
 #   espejo      copia 2: rsync -a --delete al SSD, con papelera de 30 días; ~/Documents, ~/Zotero y el home útil (diario 05:00)
 #               (el home útil incluye HUELLA_DATOS_DIR, los datos sensibles de Huella Studio: solo al SSD, nunca a la nube)
 #   manifiesto  sumas sha256 de ~/Documents en $RESPALDOS_DIR/manifiestos/<AAAA-MM>.sha256 (uno al mes; se
@@ -21,8 +23,12 @@ umask 077
 #               ventana (studio/); solo lee y sale 0 aunque falte todo (un sello ausente es un dato, no un error)
 #   instalar    pone las unidades desde systemd/*.in (simula sin --aplicar); no habilita las de APAGADAS
 #   desinstalar las detiene y las borra (simula sin --aplicar)
+#   programa    la copia de un programa externo (programas.tsv): corre SU guion, comprueba lo que dejó y sella
+#   rotar       borra las copias de ese programa que pasaron de sus días; nunca deja menos de tres
+#   comprobar   vuelve a leer la última copia de ese programa y coteja sus sumas; no escribe
+#   ajustar     la hora, cuánto se guarda y si corre sola, de una copia propia o de un programa (simula sin --aplicar)
 #   --forzar    corre aunque la guarda de periodo diga que ya se hizo (manifiesto, git, sqlite)
-#   --aplicar   con instalar o desinstalar: hacerlo de verdad (sin él, simulan)
+#   --aplicar   con instalar, desinstalar o ajustar: hacerlo de verdad (sin él, simulan)
 #   --dry-run   simula: no escribe, no borra, no sella; dice qué haría
 # Salida: 0 bien · 1 uso o entorno · 2 la copia o la verificación falló (rsync, sumas, fsck, PRAGMA).
 # Fundamento: preservacion.md §4.1–4.4, §5 (rotación), §7 (lo sensible); normativa 10.1–10.12; NDSA (10493, 10494).
@@ -58,10 +64,22 @@ EXCLUIR_ESPEJO="${WAQAYCHAY_EXCLUIR_ESPEJO:-$AQUI/excluir-espejo.txt}"   # gené
 REPOS="$DATOS/repos.txt"
 INCLUIR_NUBE="$DATOS/incluir-nube.txt"
 EXCLUIR_NUBE="$DATOS/excluir-nube.txt"
-PAPELERA_DIAS=30
-VOLCADOS_N=8
-BUNDLES_N=2
-MANIFIESTOS_N=12
+PROGRAMAS="$DATOS/programas.tsv"                           # las copias de programas externos: qué guion, dónde y cuánto
+AJUSTES="$DATOS/ajustes.txt"                               # CLAVE=valor; lo escribe `ajustar`
+# Los ajustes del autor se LEEN, no se ejecutan (`source` correría lo que hubiera dentro): solo estas claves y solo
+# si tienen la forma esperada. Lo que falte o esté mal escrito se queda en el valor de siempre.
+ajuste() {   # CLAVE POR_OMISION PATRON
+  local v=""
+  [ -f "$AJUSTES" ] && v="$(sed -n "s/^$1=//p" "$AJUSTES" | tail -1)"
+  if [[ "$v" =~ ^($3)$ ]]; then printf '%s\n' "$v"; else printf '%s\n' "$2"; fi
+}
+RE_HORA='([01][0-9]|2[0-3]):[0-5][0-9]'
+RE_CUANTO='[1-9][0-9]{0,2}'
+PAPELERA_DIAS="$(ajuste PAPELERA_DIAS 30 "$RE_CUANTO")"
+VOLCADOS_N="$(ajuste VOLCADOS_N 8 "$RE_CUANTO")"
+BUNDLES_N="$(ajuste BUNDLES_N 2 "$RE_CUANTO")"
+MANIFIESTOS_N="$(ajuste MANIFIESTOS_N 12 "$RE_CUANTO")"
+PROGRAMA_MINIMO=3                                          # copias de un programa que la rotación nunca toca
 MUESTRA_VERIFICAR=200
 SIMULAR=0
 FORZAR=0
@@ -73,9 +91,9 @@ APLICAR=0
 # porque el SSD no estaba puesto a esa hora: la siguiente oportunidad era el 1 de enero. 859 horas sin detectar
 # corrupción, y el sistema contándolo como éxito. Correr a diario no multiplica el trabajo —la guarda lo impide—,
 # multiplica las oportunidades de encontrar el disco enchufado.
-SYSTEMD_UNIDADES_DIR="$SYSTEMD_USUARIO_DIR"
-CAL_ESPEJO="${CAL_ESPEJO:-*-*-* 05:00:00}"
-CAL_INTEGRIDAD="${CAL_INTEGRIDAD:-*-*-* 06:00:00}"
+SYSTEMD_UNIDADES_DIR="${SYSTEMD_UNIDADES_DIR:-$SYSTEMD_USUARIO_DIR}"      # dónde se escriben; otro sitio, para ver un render
+CAL_ESPEJO="${CAL_ESPEJO:-*-*-* $(ajuste HORA_ESPEJO 05:00 "$RE_HORA"):00}"
+CAL_INTEGRIDAD="${CAL_INTEGRIDAD:-*-*-* $(ajuste HORA_INTEGRIDAD 06:00 "$RE_HORA"):00}"
 CAL_NUBE="${CAL_NUBE:-Sun *-*-* 06:00:00}"
 CAL_NUBE_CHECK="${CAL_NUBE_CHECK:-*-*-03 06:00:00}"
 RETRASO_AZAR="${RETRASO_AZAR:-10min}"
@@ -141,6 +159,11 @@ borrar_rotado() {   # RUTA: la única forma de borrar; solo dentro de la sede y 
   case "$p" in
     "$SEDE"/papelera/[0-9][0-9][0-9][0-9]-[0-9][0-9]-[0-9][0-9]) ;;
     "$SEDE"/sqlite/metadata-*.sql.gz | "$SEDE"/sqlite/metadata-*.db | "$SEDE"/git-bundles/*.bundle | "$SEDE"/manifiestos/[0-9][0-9][0-9][0-9]-[0-9][0-9].sha256) ;;
+    "$SEDE"/*)
+      # Las copias de un programa: solo las que `copias_de` reconoce por su nombre con fecha, en la carpeta declarada.
+      if [ -z "${P_DIR:-}" ] || [ "$(dirname -- "$p")" != "$P_DIR" ] || ! fecha_de_copia "$(basename -- "$p")" >/dev/null; then
+        log_error "rotación: me niego a borrar lo que no es una copia declarada: $p"; return 1
+      fi ;;
     *) log_error "rotación: me niego a borrar fuera de la sede o de una rotación declarada: $p"; return 1 ;;
   esac
   if [ "$SIMULAR" = 1 ]; then log_info "(simulación) rotación: borraría $p"; return 0; fi
@@ -513,6 +536,240 @@ unidad_de() {   # NOMBRE de sello → nombre de la unidad que lo escribe
   printf '%s\n' "$1"
 }
 
+# ── las copias de programas externos ──────────────────────────────────────────────────────────────────────────────
+# Un programa con base de datos sabe volcarse a sí mismo mejor que nadie: aquí NO se reimplementa su volcado. Lo que se
+# trae es lo que cada uno repetía a su manera, o no tenía: la hora, los días que se guarda, la comprobación, el sello y
+# que se vea si dejó de correr. Se declaran en $DATOS/programas.tsv (privado: nombra lo que corre el autor), separados
+# por tabuladores y sin campos vacíos («-» es «nada»):
+#   id  unidad  orden  destino  patron  hora  guarda  estado  simular
+#   orden    el guion y sus argumentos, relativo a $DOCS_ROOT · destino  carpeta relativa a $RESPALDOS_DIR
+#   patron   el nombre de cada copia, con @ en lugar de AAAA-MM-DD_HHMM
+#   guarda   días; 0 = la rota el propio programa · estado  encendida|apagada · simular  bandera con que simula, o «-»
+PROGRAMAS_IDS=""
+
+programa_leer() {   # ID → P_*; 1 si no está declarado o su línea no es de fiar
+  local id unidad orden destino patron hora guarda estado simular
+  P_ID=""; P_DIR=""
+  [ -f "$PROGRAMAS" ] || return 1
+  while IFS=$'\t' read -r id unidad orden destino patron hora guarda estado simular || [ -n "$id" ]; do
+    [ "$id" = "$1" ] || continue
+    [[ "$id" =~ ^[a-z][a-z0-9-]*$ && "$unidad" =~ ^[a-z][a-z0-9-]*$ && "$hora" =~ ^${RE_HORA}$ ]] || return 1
+    [[ "$guarda" =~ ^(0|${RE_CUANTO})$ && "$estado" =~ ^(encendida|apagada)$ && "$patron" == *@* ]] || return 1
+    case "/$destino/" in */../* | *//* | */./*) return 1 ;; esac
+    P_ID="$id"; P_UNIDAD="$unidad"; P_ORDEN="$orden"; P_DESTINO="$destino"; P_PATRON="$patron"; P_HORA="$hora"
+    P_GUARDA="$guarda"; P_ESTADO="$estado"; P_SIMULAR="${simular:--}"
+    return 0
+  done < "$PROGRAMAS"
+  return 1
+}
+
+es_programa() { case " $PROGRAMAS_IDS " in *" $1 "*) return 0 ;; *) return 1 ;; esac; }
+
+cargar_programas() {   # los suma a UNIDADES, UMBRALES y APAGADAS: desde ahí los tratan las mismas funciones que a las propias
+  local id
+  [ -f "$PROGRAMAS" ] || return 0
+  while IFS=$'\t' read -r id _ || [ -n "$id" ]; do
+    case "$id" in '' | \#*) continue ;; esac
+    if [[ " espejo manifiesto git sqlite nube nube-check $PROGRAMAS_IDS " == *" $id "* ]] || ! programa_leer "$id"; then
+      log_warn "programas.tsv: la línea de «$id» está mal escrita o repetida; se omite"; continue
+    fi
+    PROGRAMAS_IDS="${PROGRAMAS_IDS:+$PROGRAMAS_IDS }$id"
+    UNIDADES="$UNIDADES $P_UNIDAD:$id"
+    UMBRALES="$UMBRALES $id:30:72"
+    [ "$P_ESTADO" = apagada ] && APAGADAS="${APAGADAS:-} $P_UNIDAD"
+  done < "$PROGRAMAS"
+  return 0
+}
+
+fecha_de_copia() {   # NOMBRE → «AAAA-MM-DD HH:MM» si es una copia de P_PATRON; 1 si no lo es (lo etiquetado a mano no lo es)
+  local antes="${P_PATRON%%@*}" despues="${P_PATRON#*@}" m
+  [[ "$1" == "$antes"*"$despues" ]] || return 1
+  m="${1#"$antes"}"; m="${m%"$despues"}"
+  [[ "$m" =~ ^([0-9]{4}-[0-9]{2}-[0-9]{2})_([0-2][0-9])([0-5][0-9])$ ]] || return 1
+  printf '%s %s:%s\n' "${BASH_REMATCH[1]}" "${BASH_REMATCH[2]}" "${BASH_REMATCH[3]}"
+}
+
+copias_de() {   # → COPIAS (rutas, de la más vieja a la más nueva), SUELTAS (lo demás) y P_DIR; necesita SEDE y P_*
+  local f
+  COPIAS=(); SUELTAS=0
+  P_DIR="$(readlink -m -- "$SEDE/$P_DESTINO")"
+  case "$P_DIR" in "$SEDE"/*) ;; *) log_error "$P_ID: su carpeta sale de la sede"; P_DIR=""; return 1 ;; esac
+  [ -d "$P_DIR" ] || return 0
+  for f in "$P_DIR"/*; do
+    [ -e "$f" ] || continue
+    if fecha_de_copia "$(basename -- "$f")" >/dev/null && [ ! -L "$f" ]; then COPIAS+=("$f"); else SUELTAS=$((SUELTAS + 1)); fi
+  done
+}
+
+caducadas() {   # DIAS → las copias que se irían: anteriores al corte y nunca entre las PROGRAMA_MINIMO últimas
+  local dias="$1" corte i f
+  [ "$dias" -gt 0 ] || return 0
+  corte="$(date -d "$dias days ago" +%F)"
+  for ((i = 0; i < ${#COPIAS[@]} - PROGRAMA_MINIMO; i++)); do
+    f="$(fecha_de_copia "$(basename -- "${COPIAS[$i]}")")"
+    if [[ "${f%% *}" < "$corte" ]]; then printf '%s\n' "${COPIAS[$i]}"; fi
+  done
+}
+
+comprobar_copia() {   # RUTA: que la copia se pueda leer entera (sus SHA256SUMS, o el propio comprimido); 1 si no
+  local c="$1"
+  if [ -d "$c" ]; then
+    [ -s "$c/SHA256SUMS" ] || { log_error "$(basename -- "$c"): no trae SHA256SUMS, así que no se puede comprobar"; return 1; }
+    ( cd -- "$c" && lento sha256sum -c --quiet SHA256SUMS ) || { log_error "$(basename -- "$c"): hay sumas que no cuadran"; return 1; }
+  else
+    [ -s "$c" ] || { log_error "$(basename -- "$c"): está vacía"; return 1; }
+    case "$c" in *.gz | *.tgz) lento gzip -t -- "$c" || { log_error "$(basename -- "$c"): el comprimido está dañado"; return 1; } ;; esac
+  fi
+}
+
+exigir_programa() {
+  if ! es_programa "$1" || ! programa_leer "$1"; then
+    log_error "«$1» no está en $PROGRAMAS${PROGRAMAS_IDS:+; hay: $PROGRAMAS_IDS}"; return 1
+  fi
+}
+
+programa() {
+  exigir_programa "$1" || return 1
+  local -a partes; local exe ultima antes rc=0
+  read -r -a partes <<< "$P_ORDEN"
+  exe="${partes[0]}"; case "$exe" in /*) ;; *) exe="$DOCS_ROOT/$exe" ;; esac
+  log_section "copia de $P_ID → $RESPALDOS_DIR/$P_DESTINO"
+  [ -x "$exe" ] || { log_error "$P_ID: su guion no existe o no se puede ejecutar: $exe"; return 2; }
+  if [ "$SIMULAR" = 1 ]; then
+    if [ "$P_SIMULAR" = - ]; then log_info "(simulación) correría $exe"
+    else ( cd -- "$(dirname -- "$exe")" && "$exe" "$P_SIMULAR" ) || return 2; fi
+    return 0
+  fi
+  antes=""; if sede_leer; then copias_de && [ "${#COPIAS[@]}" -gt 0 ] && antes="${COPIAS[-1]}"; fi
+  ( cd -- "$(dirname -- "$exe")" && "$exe" "${partes[@]:1}" ) || rc=$?
+  [ "$rc" -eq 0 ] || { log_error "$P_ID: su guion salió $rc; no se sella"; return 2; }
+  sede || { log_error "$P_ID: el disco no está puesto; no se sella"; return 2; }
+  copias_de || return 2
+  ultima=""; [ "${#COPIAS[@]}" -gt 0 ] && ultima="${COPIAS[-1]}"
+  # Un guion que sale 0 sin dejar nada es el fallo que nadie ve: sin copia NUEVA no hay sello.
+  if [ -z "$ultima" ] || [ "$ultima" = "$antes" ]; then
+    log_error "$P_ID: su guion salió bien pero no dejó una copia nueva en $P_DIR; no se sella"; return 2
+  fi
+  comprobar_copia "$ultima" || return 2
+  sello "$P_ID" "$(basename -- "$ultima"); $(du -sh -- "$ultima" | cut -f1)"
+}
+
+comprobar() {
+  exigir_programa "$1" || return 1
+  sede_leer || { log_warn "el disco no está puesto: no hay nada que comprobar"; return 1; }
+  copias_de || return 2
+  [ "${#COPIAS[@]}" -gt 0 ] || { log_error "$P_ID: no hay ninguna copia en $P_DIR"; return 2; }
+  log_section "comprobar la última copia de $P_ID"
+  comprobar_copia "${COPIAS[-1]}" || return 2
+  log_ok "$(basename -- "${COPIAS[-1]}"): se lee entera y sus sumas cuadran"
+}
+
+rotar() {
+  exigir_programa "$1" || return 1
+  sede_leer || { log_warn "el disco no está puesto: no se rota nada"; return 0; }
+  copias_de || return 2
+  if [ "$P_GUARDA" = 0 ]; then log_info "$P_ID: sus copias las rota su propio guion"; return 0; fi
+  local n=0 f
+  local -a fuera=()
+  mapfile -t fuera < <(caducadas "$P_GUARDA")
+  for f in "${fuera[@]}"; do borrar_rotado "$f" || return 2; n=$((n + 1)); done
+  log_info "$P_ID: $n copias de más de $P_GUARDA días; quedan $((${#COPIAS[@]} - n))"
+}
+
+# Quién más manda en una unidad: un reemplazo de systemd (`<unidad>.timer.d/*.conf`) que fija la hora o la rotación, como
+# el que puede escribir la pantalla del propio programa. Con dos dueños gana el reemplazo y lo que se ajuste aquí no
+# tendría efecto: se dice, en vez de aceptar un ajuste que no rige.
+otro_dueno() {   # UNIDAD → la ruta del reemplazo, o nada
+  local f
+  for f in "$SYSTEMD_USUARIO_DIR/$1.timer.d"/*.conf "$SYSTEMD_USUARIO_DIR/$1.service.d"/*.conf; do
+    [ -f "$f" ] && grep -qE '^(OnCalendar|ExecStartPost|ExecStart)=' "$f" && { printf '%s\n' "$f"; return 0; }
+  done
+  return 0
+}
+
+# ── ajustar ───────────────────────────────────────────────────────────────────────────────────────────────────────
+ajustes_de() {   # ORDEN → A_HORA, A_GUARDA, A_QUE (qué se cuenta), A_CLAVE_HORA, A_CLAVE_GUARDA; 1 si no se ajusta
+  A_CLAVE_HORA=HORA_INTEGRIDAD; A_HORA="${CAL_INTEGRIDAD#* }"
+  case "$1" in
+    espejo) A_CLAVE_HORA=HORA_ESPEJO; A_HORA="${CAL_ESPEJO#* }"
+            A_CLAVE_GUARDA=PAPELERA_DIAS; A_GUARDA="$PAPELERA_DIAS"; A_QUE="días de papelera" ;;
+    manifiesto) A_CLAVE_GUARDA=MANIFIESTOS_N; A_GUARDA="$MANIFIESTOS_N"; A_QUE="manifiestos mensuales" ;;
+    git) A_CLAVE_GUARDA=BUNDLES_N; A_GUARDA="$BUNDLES_N"; A_QUE="bundles por repo" ;;
+    sqlite) A_CLAVE_GUARDA=VOLCADOS_N; A_GUARDA="$VOLCADOS_N"; A_QUE="volcados" ;;
+    *) es_programa "$1" && programa_leer "$1" || return 1
+       A_CLAVE_HORA=""; A_CLAVE_GUARDA=""; A_HORA="$P_HORA"; A_GUARDA="$P_GUARDA"; A_QUE="días" ;;
+  esac
+  A_HORA="${A_HORA:0:5}"
+}
+
+escribir_ajuste() {   # CLAVE VALOR
+  local t; t="$(mktemp "$AJUSTES.XXXXXX")"
+  { [ -f "$AJUSTES" ] && filtrar -v "^$1=" "$AJUSTES"
+    [ -f "$AJUSTES" ] || printf '# Los ajustes de Waqaychay; los escribe «respaldar.sh ajustar».\n'
+    printf '%s=%s\n' "$1" "$2"; } > "$t"
+  mv -- "$t" "$AJUSTES"
+}
+
+ajustar() {   # ORDEN; lee NUEVA_HORA, NUEVA_GUARDA y NUEVO_ESTADO
+  local o="$1" u dueno f
+  if ! ajustes_de "$o"; then
+    log_error "«$o» no se ajusta desde aquí (se ajustan: espejo manifiesto git sqlite${PROGRAMAS_IDS:+ $PROGRAMAS_IDS})"; return 1
+  fi
+  [ -n "$NUEVA_HORA$NUEVA_GUARDA$NUEVO_ESTADO" ] || { log_error "diga qué ajustar: --hora, --guardar, --encender o --apagar"; return 1; }
+  [[ -z "$NUEVA_HORA" || "$NUEVA_HORA" =~ ^${RE_HORA}$ ]] || { log_error "la hora va como HH:MM, de 00:00 a 23:59: «$NUEVA_HORA»"; return 1; }
+  [[ -z "$NUEVA_GUARDA" || "$NUEVA_GUARDA" =~ ^${RE_CUANTO}$ ]] || { log_error "cuánto guardar va de 1 a 999: «$NUEVA_GUARDA»"; return 1; }
+  u="$(unidad_de "$o")"
+  if es_programa "$o"; then
+    if [ "$P_GUARDA" = 0 ] && [ -n "$NUEVA_GUARDA" ]; then
+      log_error "$o: sus copias las rota su propio guion; cuánto guardar se cambia ahí"; return 1
+    fi
+    dueno="$(otro_dueno "$u")"
+    if [ -n "$dueno" ] && [ -n "$NUEVA_HORA$NUEVA_GUARDA" ]; then
+      log_error "$o: la hora y la rotación las fija hoy $dueno, y lo que se ajuste aquí no regiría. Quite ese archivo o cámbielo donde se escribió"; return 1
+    fi
+  elif [ -n "$NUEVO_ESTADO" ]; then
+    log_error "«$o» es una copia propia: no se apaga desde aquí"; return 1
+  fi
+  log_section "ajustar $o"
+  [ -n "$NUEVA_HORA" ] && log_info "hora: $A_HORA → $NUEVA_HORA$([ "$A_CLAVE_HORA" = HORA_INTEGRIDAD ] && printf ' (la comparten manifiesto, git y sqlite)')"
+  [ -n "$NUEVA_GUARDA" ] && log_info "guardar: $A_GUARDA → $NUEVA_GUARDA $A_QUE"
+  [ -n "$NUEVO_ESTADO" ] && log_info "estado: $P_ESTADO → $NUEVO_ESTADO"
+  if [ -n "$NUEVA_GUARDA" ] && es_programa "$o" && sede_leer && copias_de; then
+    while IFS= read -r f; do log_info "la próxima corrida programada borraría $(basename -- "$f")"; done < <(caducadas "$NUEVA_GUARDA")
+  fi
+  if [ "$SIMULAR" = 1 ] || [ "$APLICAR" = 0 ]; then log_info "nada se escribió; repita con --aplicar"; return 0; fi
+  mkdir -p -- "$DATOS"
+  if es_programa "$o"; then
+    f="$(mktemp "$PROGRAMAS.XXXXXX")"
+    awk -F'\t' -v OFS='\t' -v id="$o" -v h="$NUEVA_HORA" -v g="$NUEVA_GUARDA" -v e="$NUEVO_ESTADO" \
+      '$1 == id { if (h != "") $6 = h; if (g != "") $7 = g; if (e != "") $8 = e } { print }' "$PROGRAMAS" > "$f"
+    mv -- "$f" "$PROGRAMAS"
+    if [ "$NUEVO_ESTADO" = encendida ]; then
+      APAGADAS=" $APAGADAS "; APAGADAS="${APAGADAS// $u / }"
+    elif [ "$NUEVO_ESTADO" = apagada ]; then APAGADAS="$APAGADAS $u"; fi
+    programa_leer "$o"
+  else
+    if [ -n "$NUEVA_HORA" ]; then
+      escribir_ajuste "$A_CLAVE_HORA" "$NUEVA_HORA"
+      if [ "$o" = espejo ]; then CAL_ESPEJO="*-*-* $NUEVA_HORA:00"; else CAL_INTEGRIDAD="*-*-* $NUEVA_HORA:00"; fi
+    fi
+    [ -n "$NUEVA_GUARDA" ] && escribir_ajuste "$A_CLAVE_GUARDA" "$NUEVA_GUARDA"
+  fi
+  # Solo la hora y el encendido viven en systemd; cuánto se guarda lo lee el guion en cada corrida.
+  if [ -n "$NUEVA_HORA$NUEVO_ESTADO" ]; then
+    local -a tocar=("$u")
+    [ "$A_CLAVE_HORA" = HORA_INTEGRIDAD ] && tocar=(integridad-manifiesto integridad-git integridad-sqlite)
+    for f in "${tocar[@]}"; do poner_unidad "$f" || return $?; done
+    if systemd_de_verdad; then
+      systemctl --user daemon-reload
+      for f in "${tocar[@]}"; do
+        if apagada "$f"; then systemctl --user disable --now "$f.timer"; else systemctl --user enable --now "$f.timer"; fi
+      done
+    fi
+  fi
+  log_ok "$o ajustado"
+}
+
 # ── instalar y desinstalar las unidades ───────────────────────────────────────────────────────────────────────────
 # Hasta el 2026-12-07 las seis unidades vivían SOLO como archivos sueltos en ~/.config/systemd/user: no estaban en
 # ningún repo, así que no se podían revisar en un diff ni reponer en una máquina nueva. El programa que hace las
@@ -548,34 +805,59 @@ renderizar() {   # PLANTILLA → salida estándar, con los tokens resueltos
       -e "s|@CAL_NUBE_CHECK@|$CAL_NUBE_CHECK|g" \
       -e "s|@CAL_NUBE@|$CAL_NUBE|g" \
       -e "s|@RETRASO@|$RETRASO_AZAR|g" \
+      -e "s|@ID@|${P_ID:-}|g" -e "s|@HORA@|${P_HORA:-}|g" \
       -- "$1"
 }
 
+orden_de() {   # UNIDAD → la copia que hace
+  local u
+  for u in $UNIDADES; do [ "${u%%:*}" = "$1" ] && { printf '%s\n' "${u##*:}"; return 0; }; done
+  return 1
+}
+
+poner_unidad() {   # NOMBRE: escribe su .service y su .timer desde la plantilla; sin --aplicar solo lo dice
+  local n="$1" suf plantilla base="$1" destino="$SYSTEMD_UNIDADES_DIR" orden
+  orden="$(orden_de "$n")"
+  if es_programa "$orden"; then programa_leer "$orden"; base=programa; fi
+  for suf in service timer; do
+    plantilla="$AQUI/systemd/$base.$suf.in"
+    [ -f "$plantilla" ] || { log_error "falta la plantilla $plantilla"; return 1; }
+    if [ "$SIMULAR" = 1 ] || [ "$APLICAR" = 0 ]; then
+      log_info "(simulación) $destino/$n.$suf ← $base.$suf.in"
+      continue
+    fi
+    # Desde un worktree (.git es un archivo) las unidades reales quedarían apuntando a una carpeta que se va a borrar:
+    # el respaldo dejaría de correr sin avisar. Pasó en un ensayo el 2026-12-25.
+    if [ -f "$AQUI/.git" ] && [ "$destino" = "${XDG_CONFIG_HOME:-$HOME/.config}/systemd/user" ]; then
+      log_error "esto es una copia de trabajo ($AQUI): las unidades reales se instalan desde la carpeta principal"; return 1
+    fi
+    mkdir -p -- "$destino"
+    # La unidad que un programa tuviera antes de pasar aquí es del autor, no nuestra: se guarda antes de sustituirla.
+    if [ "$base" = programa ] && [ -f "$destino/$n.$suf" ] && ! grep -q '^# programa\.' "$destino/$n.$suf"; then
+      mkdir -p -- "$DATOS/unidades-anteriores"
+      cp -p -- "$destino/$n.$suf" "$DATOS/unidades-anteriores/$n.$suf"
+      log_info "$n.$suf: la anterior queda en $DATOS/unidades-anteriores"
+    fi
+    renderizar "$plantilla" > "$destino/$n.$suf.parcial"
+    # Autocomprobación de la N 5.1: si la carpeta de inicio se colase literal en una unidad, el paquete no sería
+    # reponible en otra máquina ni con otro usuario. Se detecta aquí, no en la siguiente máquina.
+    if grep -qF -- "$HOME" "$destino/$n.$suf.parcial"; then
+      log_error "$n.$suf: la unidad renderizada lleva la carpeta de inicio literal; no la instalo (N 5.1)"
+      rm -f -- "$destino/$n.$suf.parcial"; return 2
+    fi
+    mv -- "$destino/$n.$suf.parcial" "$destino/$n.$suf"
+  done
+}
+
 instalar() {
-  local u n suf plantilla destino="$SYSTEMD_UNIDADES_DIR" encender="" apagar="" escritas=0
+  local u n destino="$SYSTEMD_UNIDADES_DIR" encender="" apagar="" escritas=0
   log_section "instalar las unidades en $destino"
   [ -d "$AQUI/systemd" ] || { log_error "no encuentro las plantillas en $AQUI/systemd"; return 1; }
   for u in $UNIDADES; do
     n="${u%%:*}"
     if apagada "$n"; then apagar="$apagar $n.timer"; else encender="$encender $n.timer"; fi
-    for suf in service timer; do
-      plantilla="$AQUI/systemd/$n.$suf.in"
-      [ -f "$plantilla" ] || { log_error "falta la plantilla $plantilla"; return 1; }
-      if [ "$SIMULAR" = 1 ] || [ "$APLICAR" = 0 ]; then
-        log_info "(simulación) $destino/$n.$suf ← $n.$suf.in"
-        continue
-      fi
-      mkdir -p -- "$destino"
-      renderizar "$plantilla" > "$destino/$n.$suf.parcial"
-      # Autocomprobación de la N 5.1: si la carpeta de inicio se colase literal en una unidad, el paquete no sería
-      # reponible en otra máquina ni con otro usuario. Se detecta aquí, no en la siguiente máquina.
-      if grep -qF -- "$HOME" "$destino/$n.$suf.parcial"; then
-        log_error "$n.$suf: la unidad renderizada lleva la carpeta de inicio literal; no la instalo (N 5.1)"
-        rm -f -- "$destino/$n.$suf.parcial"; return 2
-      fi
-      mv -- "$destino/$n.$suf.parcial" "$destino/$n.$suf"
-      escritas=$((escritas+1))
-    done
+    poner_unidad "$n" || return $?
+    escritas=$((escritas+2))
   done
   if [ "$SIMULAR" = 1 ] || [ "$APLICAR" = 0 ]; then
     log_info "(simulación) habilitaría:$encender"
@@ -650,7 +932,8 @@ estado_unidad() {   # NOMBRE ORDEN → U_*; sale 0 siempre (una unidad sin insta
   U_NIVEL=negativo; U_MOTIVO=""
   if [ ! -f "$unidad" ]; then U_NIVEL=neutro; U_MOTIVO="no hay unidad instalada"; return 0; fi
   U_INSTALADA=1
-  [ -f "$timer" ] && U_CALENDARIO="$(sed -n 's/^OnCalendar=//p' "$timer" | head -1)"
+  # el calendario que rige: el del archivo, o el del último reemplazo que lo cambie
+  [ -f "$timer" ] && U_CALENDARIO="$({ cat -- "$timer" "$timer.d"/*.conf 2>/dev/null || true; } | sed -n 's/^OnCalendar=\(..*\)/\1/p' | tail -1)"
   U_EXE="$(sed -n 's/^ExecStart=\([^ ]*\).*/\1/p' "$unidad" | head -1)"
   U_EXE="${U_EXE//%h/$HOME}"
   if [ -z "$U_EXE" ]; then U_MOTIVO="la unidad no declara ExecStart"; return 0; fi
@@ -686,6 +969,11 @@ estado_sello() {   # ORDEN AVISO VENCIDO → S_*; el veredicto del sello, calcul
   # Que un sello ausente sea aviso o fallo lo decide APAGADAS, no una lista de nombres escrita aquí: así «el autor
   # apagó esto a propósito» y «esto dejó de correr» siguen siendo dos cosas distintas aunque la decisión cambie.
   S_APAGADA=0; apagada "$(unidad_de "$n")" && S_APAGADA=1
+  if [ "$S_APAGADA" = 1 ] && es_programa "$n"; then      # apagar un programa que ya no corre no es un riesgo que avisar
+    S_NIVEL=inactivo; S_PORQUE="apagada: no corre sola"
+    if [ -f "$REG/$n.ultimo" ]; then S_NUNCA=0; S_ULTIMO="$(cat -- "$REG/$n.ultimo")"; fi
+    return 0
+  fi
   if [ ! -f "$REG/$n.ultimo" ]; then
     if [ "$S_APAGADA" = 1 ]; then
       S_NIVEL=inactivo
@@ -731,7 +1019,7 @@ estado_sello() {   # ORDEN AVISO VENCIDO → S_*; el veredicto del sello, calcul
 # Solo lee: no crea la sede, no sella, no borra y no habla con systemd más de lo que ya hace `verificar`. Sale 0
 # aunque falte todo: un sello que no existe, un disco sin montar y una unidad sin instalar son datos, no errores.
 # Sin dependencias (ni jq ni python): JSON a mano, con `json_cadena` escapando lo imprescindible.
-DATOS_VERSION=1
+DATOS_VERSION=2
 
 datos_sede() {
   local montada=false ruta="$RESPALDOS_DIR"
@@ -857,6 +1145,54 @@ datos_fuera_de_casa() {
     "$(json_cadena "la copia 3a está apagada por decisión del autor (2026-12-07): las dos copias que existen viven en la misma habitación")"
 }
 
+# Las copias de los programas externos, una por una: nombre, fecha, tamaño y cuándo se van. `sueltas` cuenta lo que hay
+# en su carpeta sin nombre de copia (lo guardado a mano): se dice que está, y la rotación no lo toca.
+datos_programas() {
+  local id coma="" c coma2 f bytes total viejas edad montada
+  montada=0; [ -n "${SEDE:-}" ] && montada=1
+  printf '"programas":['
+  for id in $PROGRAMAS_IDS; do
+    programa_leer "$id" || continue
+    COPIAS=(); SUELTAS=0; total=0; coma2=""
+    [ "$montada" = 1 ] && { copias_de || true; }
+    viejas="$(caducadas "$P_GUARDA")"
+    printf '%s{"id":%s,"carpeta":%s,"guarda_dias":%s,"minimo":%s,"copias":[' \
+      "$coma" "$(json_cadena "$id")" "$(json_cadena "$P_DESTINO")" "$P_GUARDA" "$PROGRAMA_MINIMO"
+    for c in "${COPIAS[@]}"; do
+      f="$(fecha_de_copia "$(basename -- "$c")")"
+      edad=$(( ($(date -d "$(date +%F) 12:00" +%s) - $(date -d "${f%% *} 12:00" +%s) + 43200) / 86400 ))
+      bytes="$(du -sb --one-file-system -- "$c" 2>/dev/null | cut -f1)"; bytes="${bytes:-0}"; total=$((total + bytes))
+      printf '%s{"nombre":%s,"fecha":%s,"bytes":%s,"edad_dias":%s,"rota_ya":%s}' "$coma2" \
+        "$(json_cadena "$(basename -- "$c")")" "$(json_cadena "$(date -Iseconds -d "$f")")" "$bytes" "$edad" \
+        "$(grep -qxF -- "$c" <<< "$viejas" && printf true || printf false)"
+      coma2=","
+    done
+    printf '],"total_bytes":%s,"sueltas":%s}' "$total" "$SUELTAS"
+    coma=","
+  done
+  printf ']'
+}
+
+# Lo que se puede cambiar de cada copia y cómo está hoy: lo que enseña el diálogo «Ajustar» de la ventana.
+datos_ajustes() {
+  local o coma="" programa rota dueno
+  printf '"ajustes":['
+  for o in espejo manifiesto git sqlite $PROGRAMAS_IDS; do
+    ajustes_de "$o" || continue
+    programa=false; rota=true; dueno=""
+    if es_programa "$o"; then
+      programa=true; [ "$P_GUARDA" = 0 ] && rota=false
+      dueno="$(otro_dueno "$P_UNIDAD")"
+    fi
+    printf '%s{"orden":%s,"hora":%s,"hora_compartida":%s,"guarda":%s,"que_guarda":%s,"rota":%s,"programa":%s,"otro_dueno":%s}' \
+      "$coma" "$(json_cadena "$o")" "$(json_cadena "$A_HORA")" \
+      "$([ "$A_CLAVE_HORA" = HORA_INTEGRIDAD ] && printf true || printf false)" \
+      "$A_GUARDA" "$(json_cadena "$A_QUE")" "$rota" "$programa" "$(json_cadena "$dueno")"
+    coma=","
+  done
+  printf ']'
+}
+
 datos() {
   LOG_TODO_STDERR=true            # lo del logger, a stderr: la salida estándar es JSON y nada más
   sede_leer || SEDE=""            # fija SEDE solo si el SSD está montado; no crea nada
@@ -866,6 +1202,8 @@ datos() {
   datos_unidades; printf ','
   datos_papelera; printf ','
   datos_repos; printf ','
+  datos_programas; printf ','
+  datos_ajustes; printf ','
   datos_fuera_de_casa
   printf '}\n'
   return 0
@@ -875,7 +1213,7 @@ verificar() {
   local estado=0 u orden aviso vencido
   log_section "verificar"
 
-  # Las seis unidades: que el ExecStart exista y que el timer vaya a disparar. El veredicto lo da
+  # Las unidades, propias y de programas: que el ExecStart exista y que el timer vaya a disparar. El veredicto lo da
   # `estado_unidad`, el mismo que lee `datos`, para que la ventana y la terminal no puedan discrepar.
   for u in $UNIDADES; do
     estado_unidad "${u%%:*}" "${u##*:}"
@@ -896,10 +1234,11 @@ verificar() {
     esac
   done
 
-  # Los seis sellos: qué copia está al día. Mismos umbrales que vigila el doctor (P01–P06).
+  # Los sellos: qué copia está al día. Mismos umbrales que vigila el doctor (P01–P06).
   for u in $UMBRALES; do
     orden="${u%%:*}"; aviso="$(printf '%s' "$u" | cut -d: -f2)"; vencido="$(printf '%s' "$u" | cut -d: -f3)"
     estado_sello "$orden" "$aviso" "$vencido"
+    if [ "$S_APAGADA" = 1 ] && es_programa "$orden"; then log_info "$orden: $S_PORQUE"; continue; fi
     if [ "$S_NUNCA" = 1 ]; then
       # La copia 3a no es fallo mientras el autor la tenga apagada, pero tampoco es «todo bien»: sin ella, las dos
       # copias que hay viven en la misma casa, y un robo, un incendio o un cifrado se las lleva juntas.
@@ -915,7 +1254,7 @@ verificar() {
   done
 
   case "$estado" in
-    0) log_ok "las seis unidades en pie, ningún sello vencido y la copia 3a al día" ;;
+    0) log_ok "todas las unidades en pie, ningún sello vencido y la copia 3a al día" ;;
     1) log_warn "nada roto, pero hay avisos arriba: léalos, porque un respaldo que avisa y nadie mira es uno que no existe" ;;
     *) log_error "HAY RESPALDOS QUE NO ESTÁN CORRIENDO" ;;
   esac
@@ -923,13 +1262,23 @@ verificar() {
 }
 
 main() {
-  local cmd=""
+  local cmd="" arg=""
+  NUEVA_HORA=""; NUEVA_GUARDA=""; NUEVO_ESTADO=""
   while [ $# -gt 0 ]; do
     case "$1" in
       --dry-run|--simular) SIMULAR=1 ;;
       --forzar) FORZAR=1 ;;
       -h|--help) uso; exit 0 ;;
       --aplicar) APLICAR=1 ;;
+      --encender) NUEVO_ESTADO=encendida ;;
+      --apagar) NUEVO_ESTADO=apagada ;;
+      --hora|--guardar)
+        [ $# -ge 2 ] && [ -n "$2" ] || { log_error "$1 necesita un valor"; exit 1; }
+        if [ "$1" = --hora ]; then NUEVA_HORA="$2"; else NUEVA_GUARDA="$2"; fi; shift ;;
+      programa|rotar|comprobar|ajustar)
+        [ -z "$cmd" ] || { uso >&2; exit 1; }
+        [ $# -ge 2 ] || { log_error "$1: falta decir qué copia"; exit 1; }
+        cmd="$1"; arg="$2"; shift ;;
       espejo|manifiesto|git|sqlite|nube|nube-check|verificar|datos|instalar|desinstalar)
         [ -z "$cmd" ] || { uso >&2; exit 1; }; cmd="$1" ;;
       *) log_error "argumento desconocido: $1"; uso >&2; exit 1 ;;
@@ -941,6 +1290,10 @@ main() {
   # Con `datos` la salida estándar es JSON y nada más, así que todo lo del logger se va a stderr desde antes de
   # que se escriba la primera línea; si no, un aviso del armazón dejaría al JSON sin poder analizarse.
   [ "$cmd" = datos ] && LOG_TODO_STDERR=true
+  cargar_programas
+  if [ "$cmd" != ajustar ] && [ -n "$NUEVA_HORA$NUEVA_GUARDA$NUEVO_ESTADO" ]; then
+    log_error "--hora, --guardar, --encender y --apagar solo van con «ajustar»"; exit 1
+  fi
   [ "$SIMULAR" = 1 ] && log_info "simulación: nada se escribe, nada se borra, nada se sella"
   case "$cmd" in
     verificar) verificar ;;
@@ -953,6 +1306,10 @@ main() {
     nube-check) nube_check ;;
     instalar) instalar ;;
     desinstalar) desinstalar ;;
+    programa) programa "$arg" ;;
+    rotar) rotar "$arg" ;;
+    comprobar) comprobar "$arg" ;;
+    ajustar) ajustar "$arg" ;;
   esac
 }
 

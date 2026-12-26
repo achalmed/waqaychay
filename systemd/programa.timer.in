@@ -1,0 +1,11 @@
+# programa.timer.in — plantilla; la hora sale de programas.tsv y se cambia con «respaldar.sh ajustar @ID@ --hora HH:MM».
+[Unit]
+Description=Timer: copia de @ID@, a diario a las @HORA@; se recupera al encender si se perdió la hora
+
+[Timer]
+OnCalendar=*-*-* @HORA@:00
+RandomizedDelaySec=5min
+Persistent=true
+
+[Install]
+WantedBy=timers.target

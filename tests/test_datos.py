@@ -95,9 +95,9 @@ class Datos(unittest.TestCase):
     def test_json_valido_y_versionado(self):
         """Si el contrato cambia de forma, la ventana tiene que poder negarse: por eso lleva versión."""
         d = self.leer()
-        self.assertEqual(d["version"], 1)
+        self.assertEqual(d["version"], 2)
         self.assertEqual(set(d), {"version", "generado", "sede", "copias", "unidades",
-                                  "papelera", "repos", "fuera_de_casa"})
+                                  "papelera", "repos", "programas", "ajustes", "fuera_de_casa"})
 
     def test_sale_0_y_da_json_aunque_no_haya_nada(self):
         """Sin SSD, sin sellos, sin unidades y sin listas: un dato que falta no es un error de `datos`.

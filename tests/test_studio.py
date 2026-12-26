@@ -47,8 +47,8 @@ class Motor(unittest.TestCase):
         e = self.estado()
         self.assertTrue(e.montada)
         self.assertEqual(e.papelera_dias, 30)
-        self.assertEqual(len(e.copias), 6)
-        self.assertEqual(len(e.unidades), 6)
+        self.assertEqual(len(e.copias), 8)
+        self.assertEqual(len(e.unidades), 8)
         self.assertEqual(len(e.papelera), 8)
         self.assertEqual(e.papelera_bytes, sum(c["bytes"] for c in DATOS_DE_PEGA["papelera"]["carpetas"]))
         self.assertEqual(e.repos_sin_remoto, 3)
@@ -75,7 +75,7 @@ class Motor(unittest.TestCase):
         """Las dos de la nube están apagadas por decisión del autor: pintarlas como fallo sería mentir,
         y esconderlas, peor. Se cuentan aparte."""
         e = self.estado()
-        self.assertEqual([c.orden for c in e.copias_vivas], ["espejo", "manifiesto", "git", "sqlite"])
+        self.assertEqual([c.orden for c in e.copias_vivas], ["espejo", "manifiesto", "git", "sqlite", "tienda"])
         self.assertEqual([c.orden for c in e.copias_con_problema], ["manifiesto"])
 
     def test_una_copia_saltada_se_distingue_de_una_copia_al_dia(self):
@@ -183,6 +183,7 @@ class Redaccion(unittest.TestCase):
         import re
         from waqaychay_app.controladores.panel import calendario_legible
         guion = (REPO / "bin" / "respaldar.sh").read_text(encoding="utf-8")
+        guion = re.sub(r'\$\(ajuste \w+ (\S+) "\$RE_HORA"\)', r"\1", guion)      # la hora por omisión de cada ajuste
         vistos = re.findall(r'^CAL_[A-Z_]+="\$\{CAL_[A-Z_]+:-([^}]+)\}"$', guion, re.M)
         self.assertGreaterEqual(len(vistos), 4, vistos)
         for c in vistos:
